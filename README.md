@@ -54,7 +54,7 @@ model.random_state_time_course_initialization(data, n_init=3, n_epochs=1)
 model.fit(data)
 
 # Get inferred state probabilities
-alpha = model.get_alpha(data)
+gamma = model.get_gamma(data)
 ```
 
 See the [tutorials](https://osl-dynamics.readthedocs.io/en/latest/tutorials.html) for complete walkthroughs and the [examples directory](https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples) for full analysis pipelines.

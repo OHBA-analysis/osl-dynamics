@@ -104,7 +104,7 @@ model.fit(data)
 model.save("results/model")  # reload with osl_dynamics.models.load("results/model")
 
 # State probabilities: a list with one (n_samples, n_states) array per session
-alpha = model.get_alpha(data)
+gamma = model.get_gamma(data)
 ```
 
 ### 4. Post-hoc analysis
@@ -116,8 +116,8 @@ from osl_dynamics.inference import modes
 parcellation_file = "atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz"
 
 # State spectra from the time series before preparation; a Data object is
-# aligned to alpha automatically (or use data.trim_time_series with arrays)
-spectra = spectral.multitaper_spectra(data, alpha=alpha, frequency_range=[1, 45])
+# aligned to gamma automatically (or use data.trim_time_series with arrays)
+spectra = spectral.multitaper_spectra(data, alpha=gamma, frequency_range=[1, 45])
 group = spectra.group_average()
 p = group.power_maps()                         # (n_states, n_parcels), change from static power
 c = group.coherence_networks(percentile=97)    # (n_states, n_parcels, n_parcels)
@@ -125,7 +125,7 @@ power.save(p, parcellation_file=parcellation_file, filename="power_.png")
 connectivity.save(c, parcellation_file=parcellation_file, filename="coh_.png")
 
 # Summary statistics
-stc = modes.argmax_time_courses(alpha)
+stc = modes.argmax_time_courses(gamma)
 fo = post_hoc.fractional_occupancies(stc)  # (n_sessions, n_states)
 lt = post_hoc.mean_lifetimes(stc, sampling_frequency=250)
 intv = post_hoc.mean_intervals(stc, sampling_frequency=250)
@@ -153,7 +153,7 @@ The Config API runs the same pipeline from a YAML file: `osl-dynamics config.yml
 ## API notes
 
 - `Data` keeps data in memory by default and writes nothing to disk. With `load_memmaps=True` it writes memory maps to a subdirectory of `store_dir` (default `./tmp`), which is deleted automatically when the script ends. Don't call `data.delete_dir()` at the end of a script; it is only needed to free disk space early when using `load_memmaps=True` in a long-running session such as a notebook.
-- Every model module (`osl_dynamics.models.hmm`, `.dynemo`, `.dyneste`, `.mdynemo`, `.hive`, `.dive`, `.hmm_poi`, `.sc_dynemo`) defines a `Config` dataclass and a `Model` class with `fit`, `get_alpha`, `save` and initialization methods. Models are loaded with `osl_dynamics.models.load`.
+- Every model module (`osl_dynamics.models.hmm`, `.dynemo`, `.dyneste`, `.mdynemo`, `.hive`, `.dive`, `.hmm_poi`, `.hmm_dirichlet`, `.sc_dynemo`) defines a `Config` dataclass and a `Model` class with `fit`, `train`, `save` and initialization methods. Models with a hidden Markov chain (HMM, HIVE, HMM-Poisson, HMM-Dirichlet) return the state probabilities with `get_gamma`; DyNeMo-family models (DyNeMo, DyNeStE, M-DyNeMo, DIVE, SC-DyNeMo) return the mixing coefficients with `get_alpha` (M-DyNeMo returns `(alpha, beta)`). The Keras network is `model.network`. Models are loaded with `osl_dynamics.models.load`.
 - HMM-family models infer mutually exclusive states (use `spectral.multitaper_spectra`); DyNeMo-family models infer mixtures of modes (use `spectral.regression_spectra`).
 - `spectral.welch_spectra`, `spectral.multitaper_spectra` and `spectral.regression_spectra` return `StateSpectra` or `RegressionSpectra` objects (`StaticSpectra` without `alpha`, as do `analysis.static.welch_spectra` and `analysis.static.multitaper_spectra`). They have the attributes `frequencies`, `psd` and `coherence` (and `psd_change` and `coherence_change` for state and regression spectra), and the methods `group_average`, `power_maps`, `coherence_networks`, `decompose`, `plot_psd` and `save`; load with `spectral.Spectra.load`. Arguments after `alpha` are keyword-only.
 - `osl_dynamics.stats` has the ready-made tests `evoked_response`, `paired_diff`, `group_diff`, `condition_diff` and `regression`, each returning a `TestResult` with `pvalues` and `effect_size()`. Custom designs use `DesignConfig`, `Design` and `GLM` with `MaxStatPermutation` or `ClusterPermutation`. Corrections: `correction="max_stat"` (default), cluster-based, TFCE, or `stats.fdr` / `stats.holm` / `stats.bonferroni` on p-values.
@@ -170,6 +170,18 @@ Code written for earlier versions may use names that no longer exist:
 - Spectra functions no longer return tuples such as `f, psd, coh = spectral.multitaper_spectra(...)`; they return a spectra object with `.frequencies`, `.psd` and `.coherence`.
 - The `use_tfrecord` argument and the `mask_file` argument are removed.
 - osl-ephys is no longer required for M/EEG preprocessing and source reconstruction; use `osl_dynamics.meeg`.
+- Model API (old → new):
+  - HMM, HIVE, HMM-Poisson, HMM-Dirichlet: `get_alpha` → `get_gamma`; `dual_estimation(alpha=...)` → `dual_estimation(gamma=...)`.
+  - `get_means_covariances()` → `get_means()` and `get_covariances()`; M-DyNeMo `get_means_stds_corrs()` → `get_means()`, `get_standard_deviations()` and `get_correlations()`.
+  - M-DyNeMo: `get_mode_time_courses` → `get_alpha` (returns `(alpha, beta)`), `get_mode_logits` → `get_theta`, `sample_time_courses` → `sample_alpha`.
+  - HIVE, DIVE: `get_group_means`/`get_group_covariances` → `get_means`/`get_covariances`; `get_session_means_covariances()` → `get_session_means()` and `get_session_covariances()`; `get_summed_embeddings` → `get_session_embeddings`; `get_embedding_weights` → `get_label_embeddings`; `set_dev_parameters_initializer` → `set_deviation_parameters`; `set_embeddings_initializer` → `set_embeddings`.
+  - SC-DyNeMo: `get_amplitude`/`get_frequency`/`get_variance` → `get_amplitudes`/`get_frequencies`/`get_variances`.
+  - `set_trainable(layer_names, False)` → `with model.freeze("model_rnn"):` (layer names are attributes of `model.network`, e.g. `obs_model`, `markov_chain`, `inference_rnn`, `model_rnn`).
+  - `model.model` (the Keras model) → `model.network`; Keras methods are no longer forwarded from the model (use `model.get_weights()`, `model.summary()` or `model.network`).
+  - `fit(kl_annealing_callback=...)` → `fit(kl_annealing=...)`; DyNeStE `fit(gs_annealing_callback=...)` → `fit(gumbel_annealing=...)`.
+  - `html_summary()`/`latex_summary()` → `summary_table("html")`/`summary_table("latex")`; `multistart_initialization` → `random_subset_initialization(take=1)`.
+  - `osl_dynamics.models.mod_base`, `inf_mod_base` and `obs_mod` → `osl_dynamics.models.base`, `markov_base`, `variational_base` and `observation`; `osl_dynamics.inference.initializers` and `optimizers` are removed; `KLAnnealingCallback`, `EMADecayCallback` and `GumbelSoftmaxAnnealingCallback` are removed.
+- Config fields (old → new): `lr_decay` → `learning_rate_decay`, `loss_calc` → `loss_reduction`, `do_kl_annealing` → `kl_annealing`, `do_gs_annealing`/`gs_*`/`*_gs_temperature` → `gumbel_annealing`/`gumbel_*`/`*_gumbel_temperature`, `dev_*` → `deviation_*`, `n_corr_modes` → `n_correlation_modes`, `*stds*`/`*corrs*` → `*standard_deviations*`/`*correlations*`. `strategy` and `multiple_dynamics` are removed. Models saved with earlier versions can't be loaded.
 
 ## Documentation
 

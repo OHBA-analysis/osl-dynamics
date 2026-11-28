@@ -62,7 +62,7 @@ Here is a minimal example of training an HMM using the Data API::
     model.fit(data)
 
     # Get inferred state probabilities
-    alpha = model.get_alpha(data)
+    gamma = model.get_gamma(data)
 
 Statistical significance testing works on any subject-level quantity. For example, to compare the fractional occupancy of each state between two groups of subjects::
 

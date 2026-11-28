@@ -1049,7 +1049,7 @@ def dual_estimation(data, output_dir: str, n_jobs: int = 1) -> None:
     alpha = load(f"{inf_params_dir}/alp.pkl")
 
     # Dual estimation
-    means, covs = model.dual_estimation(data, alpha=alpha, n_jobs=n_jobs)
+    means, covs = model.dual_estimation(data, gamma=alpha, n_jobs=n_jobs)
 
     # Save
     save(f"{dual_estimates_dir}/means.npy", means)
