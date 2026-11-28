@@ -36,19 +36,19 @@ config = Config(
     initial_alpha_temperature=1.0,
     learn_means=False,
     learn_covariances=True,
-    dev_n_layers=5,
-    dev_n_units=32,
-    dev_activation="tanh",
-    dev_normalization="layer",
-    dev_regularizer="l1",
-    dev_regularizer_factor=0.01,
-    do_kl_annealing=True,
+    deviation_n_layers=5,
+    deviation_n_units=32,
+    deviation_activation="tanh",
+    deviation_normalization="layer",
+    deviation_regularizer="l1",
+    deviation_regularizer_factor=0.01,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=20,
     batch_size=32,
     learning_rate=0.005,
-    lr_decay=0.1,
+    learning_rate_decay=0.1,
     n_epochs=40,
 )
 
@@ -84,7 +84,7 @@ model.summary()
 model.set_regularizers(training_data)
 
 # Set initializer for session-specific deviation parameters
-model.set_dev_parameters_initializer(training_data)
+model.set_deviation_parameters(training_data)
 
 # Model initialization
 model.random_subset_initialization(training_data, n_init=5, n_epochs=3, take=1)
@@ -111,7 +111,7 @@ print("Fractional occupancies (DIVE):", modes.fractional_occupancies(inf_stc))
 
 # Plot the simulated and inferred embeddings with group labels
 sim_embeddings = sim.embeddings
-inf_embeddings = model.get_summed_embeddings()
+inf_embeddings = model.get_session_embeddings()
 lda_inf_embeddings = LinearDiscriminantAnalysis(n_components=2).fit_transform(
     inf_embeddings, sim.assigned_groups
 )

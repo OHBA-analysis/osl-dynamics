@@ -42,7 +42,7 @@ config = Config(
     learn_log_rates=True,
     batch_size=16,
     learning_rate=0.01,
-    lr_decay=0,
+    learning_rate_decay=0,
     n_epochs=20,
     n_init=5,
     n_init_epochs=2,
@@ -79,7 +79,7 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 #%% Get inferred parameters
 
 # Inferred state probabilities
-alp = model.get_alpha(data)
+alp = model.get_gamma(data)
 
 # Group-level HMM parameters
 rates = model.get_rates()

@@ -43,7 +43,7 @@ config = Config(
     sequence_length=200,
     batch_size=16,
     learning_rate=0.1,
-    lr_decay=0,
+    learning_rate_decay=0,
     n_epochs=10,
     learn_concentration=True,
 )
@@ -78,7 +78,7 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 #%% Get inferred parameters
 
 # Inferred state probabilities
-alp = model.get_alpha(data)
+alp = model.get_gamma(data)
 
 # Group-level HMM parameters
 concentration = model.get_concentration()

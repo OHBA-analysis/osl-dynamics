@@ -72,7 +72,7 @@ model.fit(data)
 #%% Compare to the ground truth
 
 # Inferred state time course
-alp = model.get_alpha(data)
+alp = model.get_gamma(data)
 inf_stc = modes.argmax_time_courses(alp)
 
 # Simulated state time course for the same time points

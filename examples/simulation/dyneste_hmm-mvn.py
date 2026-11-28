@@ -48,19 +48,19 @@ config = Config(
     model_normalization="layer",
     learn_means=False,
     learn_covariances=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=50,
-    do_gs_annealing=True,
-    gs_annealing_curve="exp",
-    initial_gs_temperature=1.0,
-    final_gs_temperature=0.06,
-    gs_annealing_slope=0.04,
-    n_gs_annealing_epochs=120,
+    gumbel_annealing=True,
+    gumbel_annealing_curve="exp",
+    initial_gumbel_temperature=1.0,
+    final_gumbel_temperature=0.06,
+    gumbel_annealing_slope=0.04,
+    n_gumbel_annealing_epochs=120,
     batch_size=16,
     learning_rate=5e-3,
-    lr_decay=0.01,
+    learning_rate_decay=0.01,
     n_epochs=120,
 )
 
@@ -97,7 +97,8 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 alp = model.get_alpha(data)
 
 # Observation model parameters
-means, covs = model.get_means_covariances()
+means = model.get_means()
+covs = model.get_covariances()
 
 # Save
 inf_params_dir = f"{results_dir}/inf_params"

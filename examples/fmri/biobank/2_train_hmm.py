@@ -80,10 +80,11 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 #%% Get inferred parameters
 
 # Inferred state probabilities
-alp = model.get_alpha(data)
+alp = model.get_gamma(data)
 
 # HMM parameters
-means, covs = model.get_means_covariances()
+means = model.get_means()
+covs = model.get_covariances()
 trans_prob = model.get_trans_prob()
 initial_state_probs = model.get_initial_state_probs()
 

@@ -29,20 +29,20 @@ config = Config(
     n_sessions=100,
     embeddings_dim=5,
     spatial_embeddings_dim=2,
-    dev_n_layers=5,
-    dev_n_units=32,
-    dev_activation="tanh",
-    dev_normalization="layer",
-    dev_regularizer="l1",
-    dev_regularizer_factor=0.01,
+    deviation_n_layers=5,
+    deviation_n_units=32,
+    deviation_activation="tanh",
+    deviation_normalization="layer",
+    deviation_regularizer="l1",
+    deviation_regularizer_factor=0.01,
     learn_means=False,
     learn_covariances=True,
     batch_size=16,
     learning_rate=0.001,
-    lr_decay=0.1,
+    learning_rate_decay=0.1,
     n_epochs=40,
     learn_trans_prob=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=20,
@@ -82,7 +82,7 @@ model.summary()
 model.set_regularizers(training_data)
 
 # Set initializer for session-specific deviation parameters
-model.set_dev_parameters_initializer(training_data)
+model.set_deviation_parameters(training_data)
 
 # Model initialization
 model.random_state_time_course_initialization(
@@ -103,7 +103,7 @@ plotting.plot_line(
 )
 
 # Get inferred parameters
-inf_stc = model.get_alpha(training_data, concatenate=True)
+inf_stc = model.get_gamma(training_data, concatenate=True)
 inf_tp = model.get_trans_prob()
 
 # Re-order with respect to the simulation
@@ -129,7 +129,7 @@ print("Fractional occupancies (Simulation):", modes.fractional_occupancies(sim_s
 print("Fractional occupancies (Inferred):", modes.fractional_occupancies(inf_stc))
 
 sim_embeddings = sim.embeddings
-inf_embeddings = model.get_summed_embeddings()
+inf_embeddings = model.get_session_embeddings()
 lda_inf_embeddings = LinearDiscriminantAnalysis(n_components=2).fit_transform(
     inf_embeddings, sim.assigned_groups
 )

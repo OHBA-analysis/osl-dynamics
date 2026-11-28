@@ -120,7 +120,7 @@ def run_second_level_hmm(
             run = i_run
 
         # State probabilities
-        alp = model.get_alpha(data)
+        alp = model.get_gamma(data)
         pickle.dump(alp, open(f"{rundir}/alp.pkl", "wb"))
 
         # Calculate state time course

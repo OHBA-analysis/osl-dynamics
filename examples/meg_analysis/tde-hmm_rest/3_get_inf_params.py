@@ -41,12 +41,13 @@ model = load(model_dir)
 #%% Get inferred parameters
 
 # State probabilities
-alp = model.get_alpha(data)
+alp = model.get_gamma(data)
 
 pickle.dump(alp, open(f"{inf_params_dir}/alp.pkl", "wb"))
 
 # Observation model parameters
-means, covs = model.get_means_covariances()
+means = model.get_means()
+covs = model.get_covariances()
 
 np.save(f"{inf_params_dir}/means.npy", means)
 np.save(f"{inf_params_dir}/covs.npy", covs)
