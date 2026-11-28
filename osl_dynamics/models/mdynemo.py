@@ -13,14 +13,9 @@ import tensorflow as tf
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import ops, regularizers
 from osl_dynamics.inference.layers import MultiDynamicMVNLayer, RNNLayer
-from osl_dynamics.models.base import (
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-    ConfigBase,
-)
-from osl_dynamics.models.configs import RNN_PARAMETERS, RNNConfig, add_parameters
+from osl_dynamics.models.base import ConfigBase
+from osl_dynamics.models.configs import RNNConfig, add_parameters
 from osl_dynamics.models.variational_base import (
-    VARIATIONAL_PARAMETERS,
     VariationalConfig,
     VariationalModelBase,
     VariationalNetworkBase,
@@ -29,7 +24,23 @@ from osl_dynamics.utils.progress import progress
 
 _logger = logging.getLogger("osl-dynamics")
 
-OBSERVATION_PARAMETERS = """
+@add_parameters
+@dataclass
+class Config(ConfigBase, VariationalConfig, RNNConfig):
+    """Settings for M-DyNeMo.
+
+    Parameters
+    ----------
+    model_name : str, optional
+        Model name.
+    n_modes : int
+        Number of modes for the means and standard deviations.
+    n_correlation_modes : int, optional
+        Number of modes for the correlations. Defaults to :code:`n_modes`.
+    n_channels : int
+        Number of channels.
+    sequence_length : int
+        Length of the sequences passed to the model.
     learn_means : bool
         Should we make the mean vectors trainable?
     learn_standard_deviations : bool
@@ -58,32 +69,6 @@ OBSERVATION_PARAMETERS = """
         Regularizer for the correlation matrices.
     pca_components : np.ndarray, optional
         PCA components used to prepare the data. Defaults to the identity.
-"""
-
-
-@add_parameters(
-    RNN_PARAMETERS,
-    OBSERVATION_PARAMETERS,
-    VARIATIONAL_PARAMETERS,
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-)
-@dataclass
-class Config(ConfigBase, VariationalConfig, RNNConfig):
-    """Settings for M-DyNeMo.
-
-    Parameters
-    ----------
-    model_name : str, optional
-        Model name.
-    n_modes : int
-        Number of modes for the means and standard deviations.
-    n_correlation_modes : int, optional
-        Number of modes for the correlations. Defaults to :code:`n_modes`.
-    n_channels : int
-        Number of channels.
-    sequence_length : int
-        Length of the sequences passed to the model.
     """
 
     model_name: str = "M-DyNeMo"

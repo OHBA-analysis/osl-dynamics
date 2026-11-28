@@ -36,7 +36,22 @@ from osl_dynamics.utils.progress import progress
 _logger = logging.getLogger("osl-dynamics")
 
 
-TRAINING_PARAMETERS = """
+@dataclass
+class ConfigBase:
+    """Settings shared by all models.
+
+    Parameters
+    ----------
+    init_method : str, optional
+        Initialization method used by :code:`initialization` and
+        :code:`train`.
+    n_init : int, optional
+        Number of initializations.
+    n_init_epochs : int, optional
+        Number of epochs for each initialization.
+    init_take : float, optional
+        Fraction of the dataset to use in the initialization.
+
     batch_size : int
         Mini-batch size.
     learning_rate : float
@@ -62,24 +77,7 @@ TRAINING_PARAMETERS = """
     best_of : int, optional
         Number of full training runs in :code:`train`. Each run includes its
         own initialization. The run with the lowest free energy is kept.
-"""
-
-INITIALIZATION_PARAMETERS = """
-    init_method : str, optional
-        Initialization method used by :code:`initialization` and
-        :code:`train`.
-    n_init : int, optional
-        Number of initializations.
-    n_init_epochs : int, optional
-        Number of epochs for each initialization.
-    init_take : float, optional
-        Fraction of the dataset to use in the initialization.
-"""
-
-
-@dataclass
-class ConfigBase:
-    """Settings shared by all models."""
+    """
 
     model_name: str = None
 

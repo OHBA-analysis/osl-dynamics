@@ -6,22 +6,31 @@ from typing import Callable, Literal
 import numpy as np
 
 
-def add_parameters(*sections: str) -> Callable:
-    """Class decorator that appends parameter descriptions to a docstring.
+def add_parameters(cls: type) -> type:
+    """Class decorator that adds the parameters of the base classes to the
+    docstring.
 
-    Each section is a string of numpydoc parameter entries indented by four
-    spaces. They are added to the end of the class docstring, which must end
-    with its Parameters section.
+    The Parameters sections of the docstrings of the base classes (other than
+    model configs) are appended to the class docstring, which must end with
+    its Parameters section.
     """
+    sections = []
+    bases = [base for base in cls.__mro__[1:] if base.__name__ != "Config"]
+    bases.sort(key=lambda base: base.__name__ == "ConfigBase")
+    for base in bases:
+        doc = base.__dict__.get("__doc__")
+        if doc and "----------\n" in doc:
+            sections.append(doc.split("----------\n", 1)[1].rstrip() + "\n")
+    cls.__doc__ = cls.__doc__.rstrip() + "\n" + "".join(sections)
+    return cls
 
-    def decorator(cls):
-        cls.__doc__ = cls.__doc__.rstrip() + "\n" + "".join(sections)
-        return cls
 
-    return decorator
+@dataclass
+class MVNConfig:
+    """Settings for a multivariate normal observation model.
 
-
-MVN_PARAMETERS = """
+    Parameters
+    ----------
     learn_means : bool
         Should we make the mean vectors trainable?
     learn_covariances : bool
@@ -43,12 +52,7 @@ MVN_PARAMETERS = """
         :mod:`osl_dynamics.inference.regularizers`.
     covariances_regularizer : callable, optional
         Regularizer for the covariance matrices.
-"""
-
-
-@dataclass
-class MVNConfig:
-    """Settings for a multivariate normal observation model."""
+    """
 
     learn_means: bool = None
     learn_covariances: bool = None
@@ -67,7 +71,12 @@ class MVNConfig:
             self.covariances_epsilon = 1e-6 if self.learn_covariances else 0.0
 
 
-RNN_PARAMETERS = """
+@dataclass
+class RNNConfig:
+    """Settings for the inference and model networks.
+
+    Parameters
+    ----------
     inference_rnn : str, optional
         RNN for the inference network. Either :code:`'gru'` or :code:`'lstm'`.
     inference_n_layers : int, optional
@@ -100,12 +109,7 @@ RNN_PARAMETERS = """
         Dropout rate in the model network.
     model_regularizer : str, optional
         Keras regularizer for the model network.
-"""
-
-
-@dataclass
-class RNNConfig:
-    """Settings for the inference and model networks."""
+    """
 
     inference_rnn: str = "lstm"
     inference_n_layers: int = 1
@@ -149,7 +153,12 @@ class RNNConfig:
         }
 
 
-SESSION_PARAMETERS = """
+@dataclass
+class SessionConfig:
+    """Settings for session-specific observation model parameters.
+
+    Parameters
+    ----------
     n_sessions : int
         Number of sessions.
     embeddings_dim : int
@@ -177,12 +186,7 @@ SESSION_PARAMETERS = """
     session_labels : list of osl_dynamics.data.SessionLabels, optional
         Labels for each session. Defaults to a categorical label with a
         different value for each session.
-"""
-
-
-@dataclass
-class SessionConfig:
-    """Settings for session-specific observation model parameters."""
+    """
 
     n_sessions: int = None
     embeddings_dim: int = None
@@ -250,7 +254,12 @@ class SessionConfig:
         }
 
 
-KL_ANNEALING_PARAMETERS = """
+@dataclass
+class KLAnnealingConfig:
+    """Settings for KL annealing.
+
+    Parameters
+    ----------
     kl_annealing : bool, optional
         Should we anneal the KL loss? The KL loss is multiplied by a factor
         that increases from 0 to 1 over the annealing epochs.
@@ -260,12 +269,7 @@ KL_ANNEALING_PARAMETERS = """
         Sharpness of the annealing curve if :code:`kl_annealing_curve='tanh'`.
     n_kl_annealing_epochs : int, optional
         Number of epochs for KL annealing.
-"""
-
-
-@dataclass
-class KLAnnealingConfig:
-    """Settings for KL annealing."""
+    """
 
     kl_annealing: bool = False
     kl_annealing_curve: Literal["linear", "tanh"] = None

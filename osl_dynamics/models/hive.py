@@ -10,23 +10,14 @@ import tensorflow as tf
 
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import SessionMVNLayer
-from osl_dynamics.models.base import (
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-    ConfigBase,
-    kl_annealing_schedule,
-)
+from osl_dynamics.models.base import ConfigBase, kl_annealing_schedule
 from osl_dynamics.models.configs import (
-    KL_ANNEALING_PARAMETERS,
-    MVN_PARAMETERS,
-    SESSION_PARAMETERS,
     KLAnnealingConfig,
     MVNConfig,
     SessionConfig,
     add_parameters,
 )
 from osl_dynamics.models.markov_base import (
-    MARKOV_PARAMETERS,
     MarkovConfig,
     MarkovModelBase,
     MarkovNetworkBase,
@@ -34,14 +25,7 @@ from osl_dynamics.models.markov_base import (
 from osl_dynamics.models.observation import SessionMVNMixin
 
 
-@add_parameters(
-    SESSION_PARAMETERS,
-    MVN_PARAMETERS,
-    MARKOV_PARAMETERS,
-    KL_ANNEALING_PARAMETERS,
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-)
+@add_parameters
 @dataclass
 class Config(ConfigBase, MarkovConfig, KLAnnealingConfig, SessionConfig, MVNConfig):
     """Settings for HIVE.

@@ -11,22 +11,14 @@ import tensorflow as tf
 
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import MixtureMVNLayer, ParameterLayer, RNNLayer
-from osl_dynamics.models.base import (
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-    ConfigBase,
-)
+from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
-    MVN_PARAMETERS,
-    RNN_PARAMETERS,
     MVNConfig,
     RNNConfig,
     add_parameters,
 )
 from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.models.variational_base import (
-    ALPHA_TEMPERATURE_PARAMETERS,
-    VARIATIONAL_PARAMETERS,
     AlphaTemperatureConfig,
     VariationalConfig,
     VariationalModelBase,
@@ -35,14 +27,7 @@ from osl_dynamics.models.variational_base import (
 from osl_dynamics.utils.progress import progress
 
 
-@add_parameters(
-    RNN_PARAMETERS,
-    ALPHA_TEMPERATURE_PARAMETERS,
-    MVN_PARAMETERS,
-    VARIATIONAL_PARAMETERS,
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-)
+@add_parameters
 @dataclass
 class Config(
     ConfigBase, VariationalConfig, AlphaTemperatureConfig, RNNConfig, MVNConfig

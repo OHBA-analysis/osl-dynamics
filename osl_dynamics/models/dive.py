@@ -11,31 +11,17 @@ import tensorflow as tf
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import SessionMVNLayer
 from osl_dynamics.models import dynemo
-from osl_dynamics.models.base import INITIALIZATION_PARAMETERS, TRAINING_PARAMETERS
 from osl_dynamics.models.configs import (
-    MVN_PARAMETERS,
-    RNN_PARAMETERS,
-    SESSION_PARAMETERS,
     SessionConfig,
     add_parameters,
 )
 from osl_dynamics.models.observation import SessionMVNMixin
 from osl_dynamics.models.variational_base import (
-    ALPHA_TEMPERATURE_PARAMETERS,
-    VARIATIONAL_PARAMETERS,
     VariationalModelBase,
 )
 
 
-@add_parameters(
-    RNN_PARAMETERS,
-    ALPHA_TEMPERATURE_PARAMETERS,
-    SESSION_PARAMETERS,
-    MVN_PARAMETERS,
-    VARIATIONAL_PARAMETERS,
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-)
+@add_parameters
 @dataclass
 class Config(dynemo.Config, SessionConfig):
     """Settings for DIVE.

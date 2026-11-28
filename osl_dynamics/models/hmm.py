@@ -19,14 +19,9 @@ import numpy as np
 
 from osl_dynamics.analysis.post_hoc import hmm_dual_estimation
 from osl_dynamics.inference.layers import MVNLayer
-from osl_dynamics.models.base import (
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-    ConfigBase,
-)
-from osl_dynamics.models.configs import MVN_PARAMETERS, MVNConfig, add_parameters
+from osl_dynamics.models.base import ConfigBase
+from osl_dynamics.models.configs import MVNConfig, add_parameters
 from osl_dynamics.models.markov_base import (
-    MARKOV_PARAMETERS,
     MarkovConfig,
     MarkovModelBase,
     MarkovNetworkBase,
@@ -34,9 +29,7 @@ from osl_dynamics.models.markov_base import (
 from osl_dynamics.models.observation import MVNMixin
 
 
-@add_parameters(
-    MVN_PARAMETERS, MARKOV_PARAMETERS, INITIALIZATION_PARAMETERS, TRAINING_PARAMETERS
-)
+@add_parameters
 @dataclass
 class Config(ConfigBase, MarkovConfig, MVNConfig):
     """Settings for the HMM.

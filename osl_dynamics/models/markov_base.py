@@ -14,7 +14,12 @@ from osl_dynamics.simulation import HMM
 from osl_dynamics.utils import array_ops
 from osl_dynamics.utils.progress import progress
 
-MARKOV_PARAMETERS = """
+@dataclass
+class MarkovConfig:
+    """Settings for a hidden Markov chain.
+
+    Parameters
+    ----------
     initial_trans_prob : np.ndarray, optional
         Initialization for the transition probability matrix.
     learn_trans_prob : bool, optional
@@ -36,12 +41,7 @@ MARKOV_PARAMETERS = """
     baum_welch_implementation : str, optional
         Implementation of the Baum-Welch algorithm. Either :code:`'log'` or
         :code:`'rescale'`.
-"""
-
-
-@dataclass
-class MarkovConfig:
-    """Settings for a hidden Markov chain."""
+    """
 
     initial_trans_prob: np.ndarray = None
     learn_trans_prob: bool = True

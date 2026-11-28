@@ -12,21 +12,16 @@ from dataclasses import dataclass
 import numpy as np
 
 from osl_dynamics.inference.layers import DirichletLayer
-from osl_dynamics.models.base import (
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-    ConfigBase,
-)
+from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import add_parameters
 from osl_dynamics.models.markov_base import (
-    MARKOV_PARAMETERS,
     MarkovConfig,
     MarkovModelBase,
     MarkovNetworkBase,
 )
 
 
-@add_parameters(MARKOV_PARAMETERS, INITIALIZATION_PARAMETERS, TRAINING_PARAMETERS)
+@add_parameters
 @dataclass
 class Config(ConfigBase, MarkovConfig):
     """Settings for HMM-Dirichlet.

@@ -12,52 +12,21 @@ import tensorflow_probability as tfp
 
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MVNLayer, RNNLayer
-from osl_dynamics.models.base import (
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-    ConfigBase,
-)
+from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
-    MVN_PARAMETERS,
-    RNN_PARAMETERS,
     MVNConfig,
     RNNConfig,
     add_parameters,
 )
 from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.models.variational_base import (
-    VARIATIONAL_PARAMETERS,
     VariationalConfig,
     VariationalModelBase,
     VariationalNetworkBase,
 )
 from osl_dynamics.utils.progress import progress
 
-GUMBEL_PARAMETERS = """
-    gumbel_annealing : bool, optional
-        Should we anneal the temperature of the Gumbel-Softmax distribution?
-    gumbel_annealing_curve : str, optional
-        Shape of the annealing curve. Either :code:`'linear'` or :code:`'exp'`.
-    initial_gumbel_temperature : float, optional
-        Initial temperature.
-    final_gumbel_temperature : float, optional
-        Final temperature.
-    gumbel_annealing_slope : float, optional
-        Slope of the annealing curve if :code:`gumbel_annealing_curve='exp'`.
-    n_gumbel_annealing_epochs : int, optional
-        Number of epochs over which the temperature decreases if
-        :code:`gumbel_annealing_curve='linear'`.
-"""
-
-
-@add_parameters(
-    RNN_PARAMETERS,
-    GUMBEL_PARAMETERS,
-    MVN_PARAMETERS,
-    VARIATIONAL_PARAMETERS,
-    INITIALIZATION_PARAMETERS,
-    TRAINING_PARAMETERS,
-)
+@add_parameters
 @dataclass
 class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
     """Settings for DyNeStE.
@@ -72,6 +41,19 @@ class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
         Number of channels.
     sequence_length : int
         Length of the sequences passed to the model.
+    gumbel_annealing : bool, optional
+        Should we anneal the temperature of the Gumbel-Softmax distribution?
+    gumbel_annealing_curve : str, optional
+        Shape of the annealing curve. Either :code:`'linear'` or :code:`'exp'`.
+    initial_gumbel_temperature : float, optional
+        Initial temperature.
+    final_gumbel_temperature : float, optional
+        Final temperature.
+    gumbel_annealing_slope : float, optional
+        Slope of the annealing curve if :code:`gumbel_annealing_curve='exp'`.
+    n_gumbel_annealing_epochs : int, optional
+        Number of epochs over which the temperature decreases if
+        :code:`gumbel_annealing_curve='linear'`.
     """
 
     model_name: str = "DyNeStE"

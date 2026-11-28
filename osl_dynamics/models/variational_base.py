@@ -8,37 +8,36 @@ import tensorflow as tf
 
 from osl_dynamics.inference import schedules
 from osl_dynamics.models.base import ModelBase, NetworkBase, kl_annealing_schedule
-from osl_dynamics.models.configs import KL_ANNEALING_PARAMETERS, KLAnnealingConfig
+from osl_dynamics.models.configs import KLAnnealingConfig
 from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.progress import progress
 
-VARIATIONAL_PARAMETERS = (
-    """
-    theta_std_epsilon : float, optional
-        Value added to the standard deviation of the distributions of
-        :code:`theta`."""
-    + KL_ANNEALING_PARAMETERS
-)
-
-ALPHA_TEMPERATURE_PARAMETERS = """
-    learn_alpha_temperature : bool, optional
-        Should we learn the temperature of the softmax that calculates
-        :code:`alpha` from :code:`theta`?
-    initial_alpha_temperature : float, optional
-        Initial value of the temperature.
-"""
-
-
 @dataclass
 class VariationalConfig(KLAnnealingConfig):
-    """Settings for amortized variational inference."""
+    """Settings for amortized variational inference.
+
+    Parameters
+    ----------
+    theta_std_epsilon : float, optional
+        Value added to the standard deviation of the distributions of
+        :code:`theta`.
+    """
 
     theta_std_epsilon: float = 1e-6
 
 
 @dataclass
 class AlphaTemperatureConfig:
-    """Settings for the softmax temperature of :code:`alpha`."""
+    """Settings for the softmax temperature of :code:`alpha`.
+
+    Parameters
+    ----------
+    learn_alpha_temperature : bool, optional
+        Should we learn the temperature of the softmax that calculates
+        :code:`alpha` from :code:`theta`?
+    initial_alpha_temperature : float, optional
+        Initial value of the temperature.
+    """
 
     learn_alpha_temperature: bool = False
     initial_alpha_temperature: float = 1.0
