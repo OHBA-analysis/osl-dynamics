@@ -52,3 +52,76 @@ def ema_decay(epoch: int, delay: float, forget: float, n_epochs: int) -> float:
     decay : float
     """
     return (100 * epoch / n_epochs + 1 + delay) ** -forget
+
+
+def kl_annealing_factor(
+    epoch: int, curve: str, sharpness: float, n_epochs: int
+) -> float:
+    """Factor the KL loss is multiplied by.
+
+    The factor increases from 0 to 1 over :code:`n_epochs` and is 1 after.
+
+    Parameters
+    ----------
+    epoch : int
+        Epoch.
+    curve : str
+        :code:`'linear'` for :code:`epoch / n_epochs` or :code:`'tanh'` for
+        :code:`0.5 * tanh(sharpness * (epoch - 0.5 * n_epochs) / n_epochs)
+        + 0.5`.
+    sharpness : float
+        Sharpness of the :code:`'tanh'` curve.
+    n_epochs : int
+        Number of annealing epochs.
+
+    Returns
+    -------
+    factor : float
+    """
+    if epoch >= n_epochs:
+        return 1.0
+    if curve == "tanh":
+        return 0.5 * np.tanh(sharpness * (epoch - 0.5 * n_epochs) / n_epochs) + 0.5
+    if curve == "linear":
+        return epoch / n_epochs
+    raise NotImplementedError(curve)
+
+
+def gumbel_temperature(
+    epoch: int,
+    curve: str,
+    initial_temperature: float,
+    final_temperature: float,
+    slope: float,
+    n_epochs: int,
+) -> float:
+    """Temperature of a Gumbel-Softmax distribution.
+
+    Parameters
+    ----------
+    epoch : int
+        Epoch.
+    curve : str
+        :code:`'linear'` decreases the temperature linearly from the initial
+        to the final value over :code:`n_epochs`. :code:`'exp'` gives
+        :code:`max(final_temperature, initial_temperature * exp(-slope *
+        epoch))`.
+    initial_temperature : float
+        Temperature in the first epoch.
+    final_temperature : float
+        Final temperature.
+    slope : float
+        Slope of the :code:`'exp'` curve.
+    n_epochs : int
+        Number of epochs over which the :code:`'linear'` curve decreases.
+
+    Returns
+    -------
+    temperature : float
+    """
+    if curve == "linear":
+        temperatures = np.linspace(initial_temperature, final_temperature, n_epochs)
+        return temperatures[min(epoch, n_epochs - 1)]
+    if curve == "exp":
+        return max(final_temperature, initial_temperature * np.exp(-slope * epoch))
+    raise NotImplementedError(curve)

@@ -221,13 +221,13 @@ def train_dynemo(
              'model_normalization': 'layer',
              'learn_alpha_temperature': True,
              'initial_alpha_temperature': 1.0,
-             'do_kl_annealing': True,
+             'kl_annealing': True,
              'kl_annealing_curve': 'tanh',
              'kl_annealing_sharpness': 10,
              'n_kl_annealing_epochs': 20,
              'batch_size': 128,
              'learning_rate': 0.01,
-             'lr_decay': 0.1,
+             'learning_rate_decay': 0.1,
              'n_epochs': 40}
     init_kwargs : dict, optional
         Keyword arguments to pass to the initialization method
@@ -264,13 +264,13 @@ def train_dynemo(
         "model_normalization": "layer",
         "learn_alpha_temperature": True,
         "initial_alpha_temperature": 1.0,
-        "do_kl_annealing": True,
+        "kl_annealing": True,
         "kl_annealing_curve": "tanh",
         "kl_annealing_sharpness": 10,
         "n_kl_annealing_epochs": 20,
         "batch_size": 128,
         "learning_rate": 0.01,
-        "lr_decay": 0.1,
+        "learning_rate_decay": 0.1,
         "n_epochs": 40,
     }
     config_kwargs = override_dict_defaults(default_config_kwargs, config_kwargs)
@@ -361,13 +361,13 @@ def train_mdynemo(
                 'inference_normalization': 'layer',
                 'model_n_units': 64,
                 'model_normalization': 'layer',
-                'do_kl_annealing': True,
+                'kl_annealing': True,
                 'kl_annealing_curve': 'tanh',
                 'kl_annealing_sharpness': 10,
                 'n_kl_annealing_epochs': 20,
                 'batch_size': 128,
                 'learning_rate': 0.01,
-                'lr_decay': 0.1,
+                'learning_rate_decay': 0.1,
                 'n_epochs': 40,
             }.
     init_kwargs : dict, optional
@@ -415,13 +415,13 @@ def train_mdynemo(
         "inference_normalization": "layer",
         "model_n_units": 64,
         "model_normalization": "layer",
-        "do_kl_annealing": True,
+        "kl_annealing": True,
         "kl_annealing_curve": "tanh",
         "kl_annealing_sharpness": 10,
         "n_kl_annealing_epochs": 20,
         "batch_size": 128,
         "learning_rate": 0.01,
-        "lr_decay": 0.1,
+        "learning_rate_decay": 0.1,
         "n_epochs": 40,
     }
     config_kwargs = override_dict_defaults(default_config_kwargs, config_kwargs)
@@ -452,16 +452,16 @@ def train_mdynemo(
     )
     tv_corr = np.reshape(tv_corr, (tv_corr.shape[0], -1))
     kmeans = KMeans(
-        n_clusters=config.n_corr_modes,
+        n_clusters=config.n_correlation_modes,
         n_init=corrs_init_kwargs["n_init"],
         init=corrs_init_kwargs["init"],
         random_state=corrs_init_kwargs["random_state"],
     ).fit(tv_corr)
     initial_corrs = kmeans.cluster_centers_.reshape(
-        config.n_corr_modes, data.n_channels, data.n_channels
+        config.n_correlation_modes, data.n_channels, data.n_channels
     )
     initial_corrs = array_ops.cov2corr(initial_corrs)
-    config.initial_corrs = (
+    config.initial_correlations = (
         config.pca_components @ initial_corrs @ config.pca_components.T
     )
 
@@ -496,8 +496,10 @@ def train_mdynemo(
         os.makedirs(inf_params_dir, exist_ok=True)
 
         # Get the inferred parameters
-        alpha, beta = model.get_mode_time_courses(data)
-        means, stds, corrs = model.get_means_stds_corrs()
+        alpha, beta = model.get_alpha(data)
+        means = model.get_means()
+        stds = model.get_standard_deviations()
+        corrs = model.get_correlations()
 
         save(f"{inf_params_dir}/alp.pkl", alpha)
         save(f"{inf_params_dir}/bet.pkl", beta)

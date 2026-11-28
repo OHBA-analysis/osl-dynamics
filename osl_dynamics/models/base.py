@@ -167,14 +167,28 @@ def _draw(initializer: Callable, shape: tuple) -> tf.Tensor:
 
 
 def _reset_layer(layer: tf.keras.layers.Layer) -> None:
-    """Re-initialize the weights of a layer and its sublayers."""
+    """Re-initialize the weights of a layer and its sublayers.
+
+    Keras layers are re-initialized with their initializers (the cell of a
+    recurrent layer holds its initializers).
+    """
     if isinstance(layer, (ParameterLayer, MarkovChainLayer)):
         layer.reset()
         return
-    if isinstance(layer, tf.keras.layers.Dense):
-        layer.kernel.assign(_draw(layer.kernel_initializer, layer.kernel.shape))
-        if layer.bias is not None:
-            layer.bias.assign(_draw(layer.bias_initializer, layer.bias.shape))
+    container = getattr(layer, "cell", layer)
+    for key, initializer in list(vars(container).items()):
+        if not key.endswith("_initializer") or not isinstance(
+            initializer, tf.keras.initializers.Initializer
+        ):
+            continue
+        if key == "recurrent_initializer":
+            name = "recurrent_kernel"
+        else:
+            name = key[: -len("_initializer")]
+        variable = getattr(container, name, None)
+        if variable is not None:
+            variable.assign(_draw(initializer, variable.shape))
+    if container is not layer:
         return
     for sublayer in layer._flatten_layers(include_self=False, recursive=False):
         _reset_layer(sublayer)
@@ -719,7 +733,7 @@ class ModelBase:
 
     def _refit_sessions(
         self,
-        training_data: "data.Data",
+        training_data,
         freeze: List[str],
         outputs: Callable,
         desc: str,
@@ -731,7 +745,7 @@ class ModelBase:
 
         Parameters
         ----------
-        training_data : osl_dynamics.data.Data
+        training_data : osl_dynamics.data.Data or list of tf.data.Dataset
             Training data.
         freeze : list of str
             Names of the layers to hold fixed.
@@ -750,15 +764,28 @@ class ModelBase:
         """
         from osl_dynamics.utils.logger import set_logging_level
 
+        @contextmanager
+        def session(i):
+            if isinstance(training_data, list):
+                yield training_data[i]
+            else:
+                with training_data.set_keep(i):
+                    yield training_data
+
+        if isinstance(training_data, list):
+            n_sessions = len(training_data)
+        else:
+            n_sessions = training_data.n_sessions
+
         weights = self.get_weights()
         results = []
-        sessions = progress(range(training_data.n_sessions), desc=desc)
+        sessions = progress(range(n_sessions), desc=desc)
         with self.freeze(*freeze), set_logging_level(_logger, logging.WARNING):
             for i in sessions:
                 self.reset_optimizer()
-                with training_data.set_keep(i):
-                    self.fit(training_data, verbose=0, **fit_kwargs)
-                    results.append(outputs(training_data))
+                with session(i) as data:
+                    self.fit(data, verbose=0, **fit_kwargs)
+                    results.append(outputs(data))
                 self.set_weights(weights)
         self.reset_optimizer()
         return results

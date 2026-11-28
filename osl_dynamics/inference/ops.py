@@ -323,3 +323,116 @@ def reduce_over_time(x: tf.Tensor, reduction: str) -> tf.Tensor:
     if reduction == "sum":
         return tf.reduce_mean(tf.reduce_sum(x, axis=1), axis=0)
     return tf.reduce_mean(x, axis=(0, 1))
+
+
+def sample_normal(mu: tf.Tensor, sigma: tf.Tensor) -> tf.Tensor:
+    """Sample from normal distributions.
+
+    Parameters
+    ----------
+    mu : tf.Tensor
+        Means.
+    sigma : tf.Tensor
+        Standard deviations. Same shape as :code:`mu`.
+
+    Returns
+    -------
+    sample : tf.Tensor
+        Same shape as :code:`mu`.
+    """
+    return tfp.distributions.Normal(loc=mu, scale=sigma).sample()
+
+
+def sample_gumbel_softmax(logits: tf.Tensor, temperature: tf.Tensor) -> tf.Tensor:
+    """Sample from Gumbel-Softmax (relaxed one-hot categorical) distributions.
+
+    Parameters
+    ----------
+    logits : tf.Tensor
+        Logits. The last axis is the categories.
+    temperature : tf.Tensor
+        Temperature.
+
+    Returns
+    -------
+    sample : tf.Tensor
+        Same shape as :code:`logits`.
+    """
+    distribution = tfp.distributions.RelaxedOneHotCategorical(
+        temperature=temperature, logits=logits
+    )
+    return distribution.sample()
+
+
+def normal_kl_divergence(
+    inference_mu: tf.Tensor,
+    inference_sigma: tf.Tensor,
+    model_mu: tf.Tensor,
+    model_sigma: tf.Tensor,
+    epsilon: float,
+    reduction: str,
+) -> tf.Tensor:
+    """KL divergence between the posterior and prior of a sequence of normal
+    distributions.
+
+    The model network predicts one time step into the future, so the prior at
+    time :code:`t` is compared with the posterior at time :code:`t + 1`.
+
+    Parameters
+    ----------
+    inference_mu : tf.Tensor
+        Posterior means. Shape is (batch_size, sequence_length, n_modes).
+    inference_sigma : tf.Tensor
+        Posterior standard deviations.
+    model_mu : tf.Tensor
+        Prior means. Shape is (batch_size, sequence_length, n_modes).
+    model_sigma : tf.Tensor
+        Prior standard deviations.
+    epsilon : float
+        Value added to the standard deviations.
+    reduction : str
+        :code:`'sum'` sums over time, :code:`'mean'` averages over time.
+
+    Returns
+    -------
+    kl : tf.Tensor
+        KL divergence summed over modes, reduced over time and averaged over
+        sequences.
+    """
+    inference_sigma = add_epsilon(inference_sigma, epsilon)
+    model_sigma = add_epsilon(model_sigma, epsilon)
+    prior = tfp.distributions.Normal(loc=model_mu[:, :-1], scale=model_sigma[:, :-1])
+    posterior = tfp.distributions.Normal(
+        loc=inference_mu[:, 1:], scale=inference_sigma[:, 1:]
+    )
+    kl = tf.reduce_sum(tfp.distributions.kl_divergence(posterior, prior), axis=2)
+    return reduce_over_time(kl, reduction)
+
+
+def categorical_kl_divergence(
+    inference_logits: tf.Tensor, model_logits: tf.Tensor, reduction: str
+) -> tf.Tensor:
+    """KL divergence between the posterior and prior of a sequence of
+    categorical distributions.
+
+    The model network predicts one time step into the future, so the prior at
+    time :code:`t` is compared with the posterior at time :code:`t + 1`.
+
+    Parameters
+    ----------
+    inference_logits : tf.Tensor
+        Posterior logits. Shape is (batch_size, sequence_length, n_states).
+    model_logits : tf.Tensor
+        Prior logits. Shape is (batch_size, sequence_length, n_states).
+    reduction : str
+        :code:`'sum'` sums over time, :code:`'mean'` averages over time.
+
+    Returns
+    -------
+    kl : tf.Tensor
+        KL divergence reduced over time and averaged over sequences.
+    """
+    prior = tfp.distributions.Categorical(logits=model_logits[:, :-1])
+    posterior = tfp.distributions.Categorical(logits=inference_logits[:, 1:])
+    kl = tfp.distributions.kl_divergence(posterior, prior)
+    return reduce_over_time(kl, reduction)

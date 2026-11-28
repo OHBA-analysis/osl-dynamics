@@ -1,4 +1,8 @@
-"""Single-channel Dynamic Network Modes (SC-DyNeMo)."""
+"""Single-channel Dynamic Network Modes (SC-DyNeMo).
+
+DyNeMo for time-delay embedded data from a single channel, where the
+covariance of each mode is that of an oscillator.
+"""
 
 from dataclasses import dataclass
 from typing import Dict
@@ -6,34 +10,45 @@ from typing import Dict
 import numpy as np
 import tensorflow as tf
 
-from osl_dynamics.models.dynemo import Config as DynemoConfig
-from osl_dynamics.models.dynemo import Model as DynemoModel
-from osl_dynamics.inference.legacy_layers import (
+from osl_dynamics.inference.layers import (
+    MixtureMVNLayer,
     OscillatorCovarianceMatricesLayer,
-    InferenceRNNLayer,
-    KLDivergenceLayer,
-    KLLossLayer,
-    LogLikelihoodLossLayer,
-    MixMatricesLayer,
-    MixVectorsLayer,
-    ModelRNNLayer,
-    SampleNormalDistributionLayer,
-    SoftmaxLayer,
-    VectorsLayer,
+)
+from osl_dynamics.models import dynemo
+from osl_dynamics.models.base import INITIALIZATION_PARAMETERS, TRAINING_PARAMETERS
+from osl_dynamics.models.configs import MVN_PARAMETERS, RNN_PARAMETERS, add_parameters
+from osl_dynamics.models.variational_base import (
+    ALPHA_TEMPERATURE_PARAMETERS,
+    VARIATIONAL_PARAMETERS,
 )
 
 
+@add_parameters(
+    RNN_PARAMETERS,
+    ALPHA_TEMPERATURE_PARAMETERS,
+    MVN_PARAMETERS,
+    VARIATIONAL_PARAMETERS,
+    INITIALIZATION_PARAMETERS,
+    TRAINING_PARAMETERS,
+)
 @dataclass
-class Config(DynemoConfig):
-    """Additional parameters for SC-DyNeMo.
+class Config(dynemo.Config):
+    """Settings for SC-DyNeMo.
 
     Parameters
     ----------
+    model_name : str, optional
+        Model name.
+    n_modes : int
+        Number of modes.
+    n_channels : int
+        Number of channels (time-delay embeddings).
+    sequence_length : int
+        Length of the sequences passed to the model.
     sampling_frequency : float
-        The sampling frequency of the data (Hz).
-    frequency_range : tuple[float, float]
-        Limits for the frequency parameter.
-        Upper limit should not be higher than the Nyquist frequency.
+        Sampling frequency of the data in Hz.
+    frequency_range : list
+        Range of the initial oscillator frequencies in Hz.
     """
 
     model_name: str = "SC-DyNeMo"
@@ -41,145 +56,50 @@ class Config(DynemoConfig):
     sampling_frequency: float = None
     frequency_range: list = None
 
-    def __post_init__(self) -> None:
-        super().__post_init__()
 
-
-class Model(DynemoModel):
-    r"""Single-channel Dynamic Network Modes (SC-DyNeMo).
-
-    This model is a single-channel version of DyNeMo.
-    It should only be used for single-channel data which has been time-embedded.
-
-    This model parameterizes the covariance matrice for each model assuming a
-    stochastic oscillators.
-
-    The parameters are the amplitude (:math:`A`), frequency (:math:`f`), and
-    variance of added Gaussian noise (:math:`\sigma^2`) of oscillators. The
-    parameters define the auto-covariance matrix as:
-
-    .. math::
-        C_{ij} = \frac{1}{2} A^2 \cos(2 \pi f \Delta t) + \delta_{ij} \sigma^2
+class Network(dynemo.Network):
+    """Keras network for SC-DyNeMo.
 
     Parameters
     ----------
-    config : Config
-        The model configuration.
+    config : osl_dynamics.models.sc_dynemo.Config
     """
 
-    config_type = Config
-
-    def build_model(self) -> None:
-        """Builds a keras model."""
-
-        config = self.config
-
-        # ---------- Define layers ---------- #
-        data_drop_layer = tf.keras.layers.Dropout(
-            config.inference_dropout, name="data_drop"
+    def make_obs_model(self, config: Config) -> MixtureMVNLayer:
+        covariances = OscillatorCovarianceMatricesLayer(
+            config.n_modes,
+            config.n_channels,
+            config.sampling_frequency,
+            config.frequency_range,
+            config.learn_covariances,
+            config.covariances_epsilon,
+            name="covariances",
         )
-        inf_rnn_layer = InferenceRNNLayer(
-            config.inference_rnn,
-            config.inference_normalization,
-            config.inference_activation,
-            config.inference_n_layers,
-            config.inference_n_units,
-            config.inference_dropout,
-            config.inference_regularizer,
-            name="inf_rnn",
-        )
-        inf_mu_layer = tf.keras.layers.Dense(config.n_modes, name="inf_mu")
-        inf_sigma_layer = tf.keras.layers.Dense(
-            config.n_modes, activation="softplus", name="inf_sigma"
-        )
-        theta_layer = SampleNormalDistributionLayer(
-            config.theta_std_epsilon,
-            name="theta",
-        )
-        alpha_layer = SoftmaxLayer(
-            config.initial_alpha_temperature,
-            config.learn_alpha_temperature,
-            name="alpha",
-        )
-        means_layer = VectorsLayer(
+        return MixtureMVNLayer(
             config.n_modes,
             config.n_channels,
             config.learn_means,
+            config.learn_covariances,
             config.initial_means,
-            config.means_regularizer,
-            name="means",
+            means_regularizer=config.means_regularizer,
+            covariances_layer=covariances,
+            name="obs_model",
         )
-        covs_layer = OscillatorCovarianceMatricesLayer(
-            n=self.config.n_modes,
-            m=self.config.n_channels,
-            sampling_frequency=self.config.sampling_frequency,
-            frequency_range=self.config.frequency_range,
-            learn=self.config.learn_covariances,
-            epsilon=self.config.covariances_epsilon,
-            name="covs",
-        )
-        mix_means_layer = MixVectorsLayer(name="mix_means")
-        mix_covs_layer = MixMatricesLayer(name="mix_covs")
-        ll_loss_layer = LogLikelihoodLossLayer(config.loss_calc, name="ll_loss")
-        theta_drop_layer = tf.keras.layers.Dropout(
-            config.model_dropout,
-            name="theta_drop",
-        )
-        mod_rnn_layer = ModelRNNLayer(
-            config.model_rnn,
-            config.model_normalization,
-            config.model_activation,
-            config.model_n_layers,
-            config.model_n_units,
-            config.model_dropout,
-            config.model_regularizer,
-            name="mod_rnn",
-        )
-        mod_mu_layer = tf.keras.layers.Dense(config.n_modes, name="mod_mu")
-        mod_sigma_layer = tf.keras.layers.Dense(
-            config.n_modes, activation="softplus", name="mod_sigma"
-        )
-        kl_div_layer = KLDivergenceLayer(
-            config.theta_std_epsilon, config.loss_calc, name="kl_div"
-        )
-        kl_loss_layer = KLLossLayer(config.do_kl_annealing, name="kl_loss")
 
-        # ---------- Forward pass ---------- #
 
-        # Encoder
-        data = tf.keras.layers.Input(
-            shape=(config.sequence_length, config.n_channels), name="data"
-        )
-        data_drop = data_drop_layer(data)
-        inf_rnn = inf_rnn_layer(data_drop)
-        inf_mu = inf_mu_layer(inf_rnn)
-        inf_sigma = inf_sigma_layer(inf_rnn)
-        theta = theta_layer([inf_mu, inf_sigma])
-        alpha = alpha_layer(theta)
+class Model(dynemo.Model):
+    """SC-DyNeMo.
 
-        # Observation model
-        mu = means_layer(data)
-        D = covs_layer(data)
-        m = mix_means_layer([alpha, mu])
-        C = mix_covs_layer([alpha, D])
-        ll_loss = ll_loss_layer([data, m, C])
+    :code:`set_regularizers` only sets a regularizer for the means.
 
-        # Temporal prior
-        theta_drop = theta_drop_layer(theta)
-        mod_rnn = mod_rnn_layer(theta_drop)
-        mod_mu = mod_mu_layer(mod_rnn)
-        mod_sigma = mod_sigma_layer(mod_rnn)
-        kl_div = kl_div_layer([inf_mu, inf_sigma, mod_mu, mod_sigma])
-        kl_loss = kl_loss_layer(kl_div)
+    Parameters
+    ----------
+    config : osl_dynamics.models.sc_dynemo.Config
+    """
 
-        # ---------- Create model ---------- #
-        inputs = {"data": data}
-        outputs = {"ll_loss": ll_loss, "kl_loss": kl_loss, "theta": theta}
-        name = config.model_name
-        self.model = tf.keras.Model(inputs=inputs, outputs=outputs, name=name)
-
-    # The covariances are set by the oscillator parameters, so they cannot
-    # be set from data
+    config_type = Config
+    network_type = Network
+    _covariances_prior = False
 
     @property
     def _supports_feature_initialization(self) -> bool:
@@ -189,50 +109,23 @@ class Model(DynemoModel):
     def _supports_nfindr_initialization(self) -> bool:
         return False
 
-    def get_amplitude(self) -> np.ndarray:
-        """Get the amplitude of the oscillators.
+    def get_amplitudes(self) -> np.ndarray:
+        """Oscillator amplitudes. Shape is (n_modes, 1)."""
+        return self.network.obs_model.covariances.amplitudes.value().numpy()
 
-        Returns
-        -------
-        amplitude : np.ndarray
-            The amplitude of the oscillators.
-        """
-        covs = self.model.get_layer("covs")
-        return covs.amplitude(tf.constant(1)).numpy()
+    def get_frequencies(self) -> np.ndarray:
+        """Oscillator frequencies in Hz. Shape is (n_modes, 1)."""
+        return self.network.obs_model.covariances.frequencies.value().numpy()
 
-    def get_frequency(self) -> np.ndarray:
-        """Get the frequencies of the oscillators.
-
-        Returns
-        -------
-        frequency : np.ndarray
-            The frequencies of the oscillators.
-        """
-        covs = self.model.get_layer("covs")
-        return covs.frequency(tf.constant(1)).numpy()
-
-    def get_variance(self) -> np.ndarray:
-        """Get the variances of the oscillators.
-
-        Returns
-        -------
-        variance : np.ndarray
-            The variance of the oscillators.
-        """
-        covs = self.model.get_layer("covs")
-        return tf.nn.softplus(covs.variance(tf.constant(1)).numpy())
+    def get_variances(self) -> np.ndarray:
+        """Variances added to the diagonal. Shape is (n_modes, 1, 1)."""
+        variances = self.network.obs_model.covariances.variances.value()
+        return tf.nn.softplus(variances).numpy()
 
     def get_oscillator_parameters(self) -> Dict[str, np.ndarray]:
-        """Get the parameters of the oscillators.
-
-        Returns
-        -------
-        oscillator_parameters : dict[str, np.ndarray]
-            The parameters of the model. Keys are :code:`'amplitude'`,
-            :code:`'frequency'` and :code:`'variance'`.
-        """
+        """Oscillator amplitudes, frequencies and variances."""
         return {
-            "amplitude": self.get_amplitude(),
-            "frequency": self.get_frequency(),
-            "variance": self.get_variance(),
+            "amplitudes": self.get_amplitudes(),
+            "frequencies": self.get_frequencies(),
+            "variances": self.get_variances(),
         }

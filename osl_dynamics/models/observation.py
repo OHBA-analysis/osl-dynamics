@@ -15,6 +15,9 @@ class MVNMixin:
     """Methods for models whose network has an :code:`MVNLayer` called
     :code:`obs_model`."""
 
+    # Does set_regularizers set a prior on the covariances?
+    _covariances_prior = True
+
     def get_means(self) -> np.ndarray:
         """Means. Shape is (n_states, n_channels)."""
         return self.network.obs_model.means.value().numpy()
@@ -98,7 +101,7 @@ class MVNMixin:
                 np.zeros(n_channels, dtype=np.float32), np.diag((range_ / 2) ** 2), scale
             )
 
-        if self.config.learn_covariances:
+        if self.config.learn_covariances and self._covariances_prior:
             if self.config.diagonal_covariances:
                 obs_model.covariances.regularizer = regularizers.LogNormal(
                     np.zeros(n_channels, dtype=np.float32),

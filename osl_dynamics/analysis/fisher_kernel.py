@@ -173,20 +173,18 @@ class FisherKernel:
         return d_initial_distribution, d_trans_prob
 
     def _generative_variables(self) -> Dict:
-        """Trainable variables of the generative model, keyed by path."""
-        if hasattr(self.model, "network"):
-            variables = self.model.network.obs_model.trainable_variables
-            return {v.path: v for v in variables}
+        """Trainable variables of the generative model.
 
-        # Legacy models
-        variables = {}
-        for var in self.model.trainable_weights:
-            name = var.name
-            if "inference" in name:
-                continue
-            if any(key in name for key in ["mod", "alpha", "gamma", "means", "covs", "stds", "fcs"]):
-                variables[name] = var
-        return variables
+        These are the variables of the observation model and, for DyNeMo and
+        M-DyNeMo, the model network and the temperature of alpha.
+        """
+        network = self.model.network
+        layers = [network.obs_model]
+        for name in ["model_rnn", "alpha_temperature"]:
+            if hasattr(network, name):
+                layers.append(getattr(network, name))
+        variables = [v for layer in layers for v in layer.trainable_variables]
+        return {f"{i}:{v.path}": v for i, v in enumerate(variables)}
 
     def _get_tf_gradients(self, inputs) -> Dict:
         """Gradient of the loss with respect to the generative model parameters.
@@ -203,13 +201,9 @@ class FisherKernel:
         """
         import tensorflow as tf  # avoid slow imports
 
+        network = self.model.network
         variables = self._generative_variables()
-        if hasattr(self.model, "network"):
-            network = self.model.network
-            with tf.GradientTape() as tape:
-                outputs = network(inputs, training=False)
-                loss = tf.add_n([outputs[name] for name in network.loss_names])
-        else:
-            with tf.GradientTape() as tape:
-                loss = self.model.model(inputs)
+        with tf.GradientTape() as tape:
+            outputs = network(inputs, training=False)
+            loss = tf.add_n([outputs[name] for name in network.loss_names])
         return tape.gradient(loss, variables)

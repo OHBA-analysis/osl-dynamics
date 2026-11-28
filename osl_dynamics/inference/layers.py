@@ -33,7 +33,7 @@ class ParameterLayer(layers.Layer):
     ----------
     shape : tuple
         Shape of the kernel.
-    initializer : callable
+    initializer : callable, optional
         Called with no arguments to draw a random kernel. Used when
         :code:`initial_value` is not passed.
     initial_value : np.ndarray or str, optional
@@ -51,7 +51,7 @@ class ParameterLayer(layers.Layer):
     def __init__(
         self,
         shape: tuple,
-        initializer: Callable,
+        initializer: Optional[Callable] = None,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         learn: bool = True,
         regularizer: Optional[Callable] = None,
@@ -64,6 +64,8 @@ class ParameterLayer(layers.Layer):
         self.initial_kernel = None
         if initial_value is not None:
             self.initial_kernel = self._to_kernel(_load(initial_value))
+        elif initializer is None:
+            raise ValueError("initializer or initial_value must be passed.")
         self.kernel = self.add_weight(
             name="kernel",
             shape=shape,
@@ -397,6 +399,10 @@ class MVNLayer(layers.Layer):
         Regularizer for the means.
     covariances_regularizer : callable, optional
         Regularizer for the covariances.
+    covariances_layer : tf.keras.layers.Layer, optional
+        Layer for the covariances, used instead of a
+        :code:`CovarianceMatricesLayer` or :code:`DiagonalMatricesLayer`. It
+        must have :code:`value()` and :code:`regularization()` methods.
     """
 
     def __init__(
@@ -411,6 +417,7 @@ class MVNLayer(layers.Layer):
         diagonal_covariances: bool = False,
         means_regularizer: Optional[Callable] = None,
         covariances_regularizer: Optional[Callable] = None,
+        covariances_layer: Optional[layers.Layer] = None,
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
@@ -422,18 +429,22 @@ class MVNLayer(layers.Layer):
             means_regularizer,
             name="means",
         )
-        covariances_type = (
-            DiagonalMatricesLayer if diagonal_covariances else CovarianceMatricesLayer
-        )
-        self.covariances = covariances_type(
-            n_states,
-            n_channels,
-            learn_covariances,
-            initial_covariances,
-            covariances_epsilon,
-            covariances_regularizer,
-            name="covariances",
-        )
+        if covariances_layer is None:
+            covariances_type = (
+                DiagonalMatricesLayer
+                if diagonal_covariances
+                else CovarianceMatricesLayer
+            )
+            covariances_layer = covariances_type(
+                n_states,
+                n_channels,
+                learn_covariances,
+                initial_covariances,
+                covariances_epsilon,
+                covariances_regularizer,
+                name="covariances",
+            )
+        self.covariances = covariances_layer
         self.built = True
 
     def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
@@ -456,6 +467,331 @@ class MVNLayer(layers.Layer):
     def regularization(self) -> tf.Tensor:
         """Regularization of the means and covariances."""
         return self.means.regularization() + self.covariances.regularization()
+
+
+class OscillatorCovarianceMatricesLayer(layers.Layer):
+    """Covariance matrices of time-delay embedded oscillators.
+
+    Each matrix is a Toeplitz matrix with
+    :code:`0.5 * amplitude**2 * cos(2 * pi * frequency * tau)` in each
+    diagonal, where :code:`tau` is the lag, plus a variance on the diagonal.
+
+    Parameters
+    ----------
+    n : int
+        Number of matrices.
+    m : int
+        Number of rows/columns (lags).
+    sampling_frequency : float
+        Sampling frequency in Hz.
+    frequency_range : list
+        Range of the initial frequencies in Hz.
+    learn : bool
+        Should the parameters be trainable?
+    epsilon : float
+        Value added to the diagonal of the matrices.
+    """
+
+    def __init__(
+        self,
+        n: int,
+        m: int,
+        sampling_frequency: float,
+        frequency_range: list,
+        learn: bool,
+        epsilon: float,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.m = m
+        self.n = n
+        self.sampling_frequency = sampling_frequency
+        self.epsilon = epsilon
+        self.tau = (
+            tf.expand_dims(tf.range(0, m, dtype=tf.float32), axis=0)
+            / sampling_frequency
+        )
+        self.frequencies = ParameterLayer(
+            (n, 1),
+            lambda: initializers.RandomUniform(
+                minval=frequency_range[0], maxval=frequency_range[1]
+            )((n, 1)),
+            learn=learn,
+            name="frequencies",
+        )
+        self.amplitudes = ParameterLayer(
+            (n, 1), lambda: tf.ones((n, 1)), learn=learn, name="amplitudes"
+        )
+        self.variances = ParameterLayer(
+            (n, 1, 1),
+            lambda: tf.fill((n, 1, 1), tfp.math.softplus_inverse(0.05)),
+            learn=learn,
+            name="variances",
+        )
+        self.built = True
+
+    def value(self) -> tf.Tensor:
+        """Covariance matrices. Shape is (n, m, m)."""
+        frequency = tf.clip_by_value(
+            self.frequencies.value(), 1, self.sampling_frequency / 2
+        )
+        amplitude = self.amplitudes.value()
+        variance = tf.nn.softplus(self.variances.value())
+        oscillator = 0.5 * (amplitude**2) * tf.cos(2 * np.pi * frequency * self.tau)
+        covs = tf.linalg.LinearOperatorToeplitz(row=oscillator, col=oscillator).to_dense()
+        covs = covs + tf.eye(self.m, batch_shape=[self.n]) * variance
+        return ops.add_epsilon(covs, self.epsilon, diag=True)
+
+    def regularization(self) -> tf.Tensor:
+        """No regularization."""
+        return tf.constant(0.0)
+
+
+class MixtureMVNLayer(MVNLayer):
+    """Multivariate normal observation model whose mean and covariance at each
+    time point are mixtures of a mean and covariance for each mode.
+
+    Takes the same parameters as :code:`MVNLayer`.
+    """
+
+    def log_likelihood(self, x: tf.Tensor, alpha: tf.Tensor) -> tf.Tensor:
+        """Log-likelihood of each time point.
+
+        Parameters
+        ----------
+        x : tf.Tensor
+            Data. Shape is (batch_size, sequence_length, n_channels).
+        alpha : tf.Tensor
+            Mixing coefficients. Shape is (batch_size, sequence_length, n_modes).
+
+        Returns
+        -------
+        log_likelihood : tf.Tensor
+            Shape is (batch_size, sequence_length).
+        """
+        m = tf.einsum("btj,jc->btc", alpha, self.means.value())
+        C = tf.einsum("btj,jkl->btkl", alpha, self.covariances.value())
+        return ops.mvn_log_prob(x, m, C)
+
+
+class MultiDynamicMVNLayer(layers.Layer):
+    """Multivariate normal observation model with separate mixing of the
+    means/standard deviations and correlations.
+
+    The mean and standard deviations at each time point are mixed with
+    :code:`alpha` and the correlation with :code:`beta`. The covariance is
+    :code:`G F G`, where :code:`G` is the mixed (diagonal) standard deviation
+    and :code:`F` the mixed correlation. The parameters are projected with
+    PCA components before mixing.
+
+    Parameters
+    ----------
+    n_modes : int
+        Number of modes for the means and standard deviations.
+    n_correlation_modes : int
+        Number of modes for the correlations.
+    n_channels : int
+        Number of channels.
+    learn_means : bool
+        Should the means be trainable?
+    learn_standard_deviations : bool
+        Should the standard deviations be trainable?
+    learn_correlations : bool
+        Should the correlations be trainable?
+    initial_means : np.ndarray or str, optional
+        Initial means.
+    initial_standard_deviations : np.ndarray or str, optional
+        Initial standard deviations (diagonal matrices or diagonals).
+    initial_correlations : np.ndarray or str, optional
+        Initial correlations.
+    standard_deviations_epsilon : float, optional
+        Value added to the standard deviations.
+    correlations_epsilon : float, optional
+        Value added to the diagonal of the correlations.
+    means_regularizer : callable, optional
+        Regularizer for the means.
+    standard_deviations_regularizer : callable, optional
+        Regularizer for the standard deviations.
+    correlations_regularizer : callable, optional
+        Regularizer for the correlations.
+    pca_components : np.ndarray, optional
+        PCA components. Defaults to the identity.
+    """
+
+    def __init__(
+        self,
+        n_modes: int,
+        n_correlation_modes: int,
+        n_channels: int,
+        learn_means: bool,
+        learn_standard_deviations: bool,
+        learn_correlations: bool,
+        initial_means: Optional[Union[np.ndarray, str]] = None,
+        initial_standard_deviations: Optional[Union[np.ndarray, str]] = None,
+        initial_correlations: Optional[Union[np.ndarray, str]] = None,
+        standard_deviations_epsilon: float = 0.0,
+        correlations_epsilon: float = 0.0,
+        means_regularizer: Optional[Callable] = None,
+        standard_deviations_regularizer: Optional[Callable] = None,
+        correlations_regularizer: Optional[Callable] = None,
+        pca_components: Optional[np.ndarray] = None,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.means = VectorsLayer(
+            n_modes,
+            n_channels,
+            learn_means,
+            initial_means,
+            means_regularizer,
+            name="means",
+        )
+        self.standard_deviations = DiagonalMatricesLayer(
+            n_modes,
+            n_channels,
+            learn_standard_deviations,
+            initial_standard_deviations,
+            standard_deviations_epsilon,
+            standard_deviations_regularizer,
+            name="standard_deviations",
+        )
+        self.correlations = CorrelationMatricesLayer(
+            n_correlation_modes,
+            n_channels,
+            learn_correlations,
+            initial_correlations,
+            correlations_epsilon,
+            correlations_regularizer,
+            name="correlations",
+        )
+        if pca_components is None:
+            pca_components = np.eye(n_channels)
+        self.pca_components = tf.constant(pca_components, dtype=tf.float32)
+        self.built = True
+
+    def log_likelihood(
+        self, x: tf.Tensor, alpha: tf.Tensor, beta: tf.Tensor
+    ) -> tf.Tensor:
+        """Log-likelihood of each time point.
+
+        Parameters
+        ----------
+        x : tf.Tensor
+            Data. Shape is (batch_size, sequence_length, n_channels).
+        alpha : tf.Tensor
+            Mixing coefficients for the means and standard deviations.
+            Shape is (batch_size, sequence_length, n_modes).
+        beta : tf.Tensor
+            Mixing coefficients for the correlations.
+            Shape is (batch_size, sequence_length, n_correlation_modes).
+
+        Returns
+        -------
+        log_likelihood : tf.Tensor
+            Shape is (batch_size, sequence_length).
+        """
+        P = tf.expand_dims(self.pca_components, 0)
+        P_T = tf.expand_dims(tf.transpose(self.pca_components), 0)
+        mu = tf.squeeze(tf.matmul(P_T, tf.expand_dims(self.means.value(), -1)), -1)
+        E = tf.matmul(tf.matmul(P_T, self.standard_deviations.value()), P)
+        R = tf.matmul(tf.matmul(P_T, self.correlations.value()), P)
+        m = tf.einsum("btj,jc->btc", alpha, mu)
+        G = tf.einsum("btj,jkl->btkl", alpha, E)
+        F = tf.einsum("btj,jkl->btkl", beta, R)
+        C = tf.matmul(G, tf.matmul(F, G))
+        return ops.mvn_log_prob(x, m, C)
+
+    def regularization(self) -> tf.Tensor:
+        """Regularization of the means, standard deviations and correlations."""
+        return (
+            self.means.regularization()
+            + self.standard_deviations.regularization()
+            + self.correlations.regularization()
+        )
+
+
+class RNNLayer(layers.Layer):
+    """Stack of recurrent layers with dense output layers.
+
+    Each recurrent layer is followed by normalization, an activation and
+    dropout.
+
+    Parameters
+    ----------
+    rnn_type : str
+        Either :code:`'lstm'` or :code:`'gru'`.
+    normalization : str
+        Either :code:`None`, :code:`'layer'` or :code:`'batch'`.
+    activation : str
+        Activation after the normalization, e.g. :code:`'elu'`. :code:`None`
+        for no activation.
+    n_layers : int
+        Number of recurrent layers.
+    n_units : int
+        Number of units in each recurrent layer.
+    dropout : float
+        Dropout rate after each recurrent layer.
+    regularizer : str
+        Keras regularizer for the recurrent layers.
+    outputs : dict
+        Maps the name of each output to :code:`(n_units, activation)` for its
+        dense layer.
+    bidirectional : bool, optional
+        Should the recurrent layers be bidirectional?
+    input_dropout : float, optional
+        Dropout rate applied to the inputs.
+    """
+
+    def __init__(
+        self,
+        rnn_type: str,
+        normalization: Optional[str],
+        activation: Optional[str],
+        n_layers: int,
+        n_units: int,
+        dropout: float,
+        regularizer: Optional[str],
+        outputs: dict,
+        bidirectional: bool = False,
+        input_dropout: float = 0.0,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        rnn_types = {"lstm": layers.LSTM, "gru": layers.GRU}
+        if rnn_type not in rnn_types:
+            raise NotImplementedError(rnn_type)
+        normalizations = {"layer": layers.LayerNormalization, "batch": layers.BatchNormalization}
+        if normalization is not None and normalization not in normalizations:
+            raise NotImplementedError(normalization)
+
+        self.input_dropout = layers.Dropout(input_dropout)
+        self.rnn_layers = []
+        for _ in range(n_layers):
+            rnn = rnn_types[rnn_type](
+                n_units,
+                kernel_regularizer=regularizer,
+                recurrent_regularizer=regularizer,
+                bias_regularizer=regularizer,
+                activity_regularizer=regularizer,
+                return_sequences=True,
+            )
+            if bidirectional:
+                rnn = layers.Bidirectional(rnn)
+            self.rnn_layers.append(rnn)
+            if normalization is not None:
+                self.rnn_layers.append(normalizations[normalization]())
+            self.rnn_layers.append(layers.Activation(activation))
+            self.rnn_layers.append(layers.Dropout(dropout))
+        self.output_layers = {
+            name: layers.Dense(units, activation=output_activation, name=name)
+            for name, (units, output_activation) in outputs.items()
+        }
+
+    def call(self, inputs: tf.Tensor, training: Optional[bool] = None) -> dict:
+        x = self.input_dropout(inputs, training=training)
+        for layer in self.rnn_layers:
+            x = layer(x, training=training)
+        return {name: layer(x) for name, layer in self.output_layers.items()}
 
 
 class PoissonLayer(layers.Layer):
