@@ -414,8 +414,6 @@ def kl_annealing_schedule(
     n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
 
     def factor(epoch):
-        if epoch == 0:
-            return 0.0
         return schedules.kl_annealing_factor(
             epoch, config.kl_annealing_curve, config.kl_annealing_sharpness, n_epochs
         )
