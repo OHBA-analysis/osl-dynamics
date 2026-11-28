@@ -714,7 +714,8 @@ class RNNLayer(layers.Layer):
     """Stack of recurrent layers with dense output layers.
 
     Each recurrent layer is followed by normalization, an activation and
-    dropout.
+    dropout. The biases of LSTM layers (including the forget gate) are
+    initialized to zero.
 
     Parameters
     ----------
@@ -766,6 +767,7 @@ class RNNLayer(layers.Layer):
 
         self.input_dropout = layers.Dropout(input_dropout)
         self.rnn_layers = []
+        rnn_kwargs = {"unit_forget_bias": False} if rnn_type == "lstm" else {}
         for _ in range(n_layers):
             rnn = rnn_types[rnn_type](
                 n_units,
@@ -774,6 +776,7 @@ class RNNLayer(layers.Layer):
                 bias_regularizer=regularizer,
                 activity_regularizer=regularizer,
                 return_sequences=True,
+                **rnn_kwargs,
             )
             if bidirectional:
                 rnn = layers.Bidirectional(rnn)
