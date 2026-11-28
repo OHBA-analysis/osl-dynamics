@@ -179,7 +179,7 @@ class MarkovModelBase(InitializationMixin, ModelBase):
         values["rho"] = (
             self.network.ema_decay,
             lambda epoch: schedules.ema_decay(
-                max(epoch - 1, 0),
+                epoch,
                 config.trans_prob_update_delay,
                 config.trans_prob_update_forget,
                 config.n_epochs,
