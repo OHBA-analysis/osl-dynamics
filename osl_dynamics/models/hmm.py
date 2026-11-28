@@ -107,7 +107,7 @@ class Model(MVNMixin, MarkovModelBase):
     def dual_estimation(
         self,
         training_data,
-        alpha: Optional[Union[List[np.ndarray], np.ndarray]] = None,
+        gamma: Optional[Union[List[np.ndarray], np.ndarray]] = None,
         concatenate: bool = False,
         n_jobs: int = 1,
     ) -> Tuple[np.ndarray, np.ndarray]:
@@ -122,9 +122,10 @@ class Model(MVNMixin, MarkovModelBase):
         ----------
         training_data : osl_dynamics.data.Data or list of tf.data.Dataset
             Prepared training data object.
-        alpha : list of np.ndarray, optional
-            Posterior distribution of the states. Shape is
-            (n_sessions, n_samples, n_states).
+        gamma : list of np.ndarray, optional
+            Marginal posterior of the states. Shape is
+            (n_sessions, n_samples, n_states). Calculated with
+            :code:`get_gamma` if not passed.
         concatenate : bool, optional
             Should we concatenate the data across sessions?
         n_jobs : int, optional
@@ -140,12 +141,11 @@ class Model(MVNMixin, MarkovModelBase):
             When ``config.diagonal_covariances=True``, the matrices are
             diagonal (zeros off-diagonal) and encode per-channel variances only.
         """
-        if alpha is None:
-            # Get the posterior
-            alpha = self.get_alpha(training_data, concatenate=concatenate)
+        if gamma is None:
+            gamma = self.get_gamma(training_data, concatenate=concatenate)
 
-        if isinstance(alpha, np.ndarray):
-            alpha = [alpha]
+        if isinstance(gamma, np.ndarray):
+            gamma = [gamma]
 
         # Get the session-specific data
         if isinstance(training_data, list):
@@ -161,13 +161,13 @@ class Model(MVNMixin, MarkovModelBase):
         if isinstance(data, np.ndarray):
             data = [data]
 
-        # Make sure the data and alpha have the same number of samples
-        data = [d[: a.shape[0]] for d, a in zip(data, alpha)]
+        # Make sure the data and gamma have the same number of samples
+        data = [d[: g.shape[0]] for d, g in zip(data, gamma)]
 
         # Estimate session-specific observation model parameters
         means, covariances = hmm_dual_estimation(
             data,
-            alpha,
+            gamma,
             zero_mean=(not self.config.learn_means),
             diagonal_covariances=self.config.diagonal_covariances,
             eps=self.config.covariances_epsilon,
@@ -198,8 +198,8 @@ class Model(MVNMixin, MarkovModelBase):
 
         Returns
         -------
-        alpha : list of np.ndarray
-            Session-specific state probabilities.
+        gamma : list of np.ndarray
+            Session-specific marginal posterior of the states.
             Each element has shape (n_samples, n_states).
         means : np.ndarray
             Session-specific means. Shape is (n_sessions, n_states, n_channels).
@@ -209,8 +209,8 @@ class Model(MVNMixin, MarkovModelBase):
         """
 
         def outputs(data):
-            alpha = self.get_alpha(data, concatenate=True, verbose=0)
-            return alpha, self.get_means(), self.get_covariances()
+            gamma = self.get_gamma(data, concatenate=True, verbose=0)
+            return gamma, self.get_means(), self.get_covariances()
 
         results = self._refit_sessions(
             training_data,
@@ -220,5 +220,5 @@ class Model(MVNMixin, MarkovModelBase):
             epochs=n_epochs,
             learning_rate=learning_rate,
         )
-        alpha, means, covariances = zip(*results)
-        return list(alpha), np.array(means), np.array(covariances)
+        gamma, means, covariances = zip(*results)
+        return list(gamma), np.array(means), np.array(covariances)

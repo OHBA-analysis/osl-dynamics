@@ -172,14 +172,14 @@ class MarkovModelBase(InitializationMixin, ModelBase):
         )
         return values
 
-    def get_alpha(
+    def get_gamma(
         self,
         dataset,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
     ) -> Union[list, np.ndarray]:
-        """State probabilities.
+        """Marginal posterior of the states, :math:`\\gamma_t = q(s_t)`.
 
         Parameters
         ----------
@@ -196,14 +196,14 @@ class MarkovModelBase(InitializationMixin, ModelBase):
 
         Returns
         -------
-        alpha : list or np.ndarray
+        gamma : list or np.ndarray
             State probabilities with shape (n_sessions, n_samples, n_states)
             or (n_samples, n_states).
         """
         outputs = self._infer(
             dataset,
             ("gamma",),
-            "Inferring alpha",
+            "Inferring gamma",
             concatenate,
             remove_edge_effects,
             verbose,
@@ -284,7 +284,7 @@ class MarkovModelBase(InitializationMixin, ModelBase):
         """
         self.network.markov_chain.set_trans_prob(trans_prob, update_initializer)
 
-    def sample_alpha(self, n_samples: int) -> np.ndarray:
+    def sample_state_time_course(self, n_samples: int) -> np.ndarray:
         """Sample a state time course from the transition probability matrix.
 
         Parameters
@@ -294,7 +294,7 @@ class MarkovModelBase(InitializationMixin, ModelBase):
 
         Returns
         -------
-        alpha : np.ndarray
+        state_time_course : np.ndarray
             One-hot state time course with shape (n_samples, n_states).
         """
         trans_prob = self.get_trans_prob()
@@ -307,7 +307,7 @@ class MarkovModelBase(InitializationMixin, ModelBase):
 
     def _sample_state_time_course(self, n_samples: int, stay_prob=None):
         """State time course for initialization (stay_prob is ignored)."""
-        return self.sample_alpha(n_samples)
+        return self.sample_state_time_course(n_samples)
 
     def free_energy(self, dataset, concatenate: bool = True) -> Union[float, np.ndarray]:
         r"""Variational free energy.

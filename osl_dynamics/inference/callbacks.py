@@ -977,7 +977,10 @@ class SummaryStatsCallback(callbacks.Callback):
         """
 
         # Get inferred alphas
-        alphas = self.outer_model.get_alpha(self.prediction_dataset)
+        if hasattr(self.outer_model, "get_gamma"):
+            alphas = self.outer_model.get_gamma(self.prediction_dataset)
+        else:
+            alphas = self.outer_model.get_alpha(self.prediction_dataset)
         self.alphas.append(alphas)
 
         # Get state time courses

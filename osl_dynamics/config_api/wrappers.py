@@ -164,14 +164,14 @@ def train_hmm(
         os.makedirs(inf_params_dir, exist_ok=True)
 
         # Get the inferred parameters
-        alpha = model.get_alpha(data)
+        gamma = model.get_gamma(data)
         means = model.get_means()
         covs = model.get_covariances()
         initial_state_probs = model.get_initial_state_probs()
         trans_prob = model.get_trans_prob()
 
         # Save inferred parameters
-        save(f"{inf_params_dir}/alp.pkl", alpha)
+        save(f"{inf_params_dir}/alp.pkl", gamma)
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
         save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
@@ -721,7 +721,10 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
                 "session_id", np.arange(data.n_sessions), "categorical"
             )
 
-        alpha = model.get_alpha(data)
+        if hasattr(model, "get_gamma"):
+            alpha = model.get_gamma(data)
+        else:
+            alpha = model.get_alpha(data)
         means = model.get_means()
         covs = model.get_covariances()
         save(f"{inf_params_dir}/alp.pkl", alpha)
