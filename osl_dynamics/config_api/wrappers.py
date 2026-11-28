@@ -547,17 +547,17 @@ def train_hive(
             {
                 'sequence_length': 200,
                 'spatial_embeddings_dim': 2,
-                'dev_n_layers': 5,
-                'dev_n_units': 32,
-                'dev_activation': 'tanh',
-                'dev_normalization': 'layer',
-                'dev_regularizer': 'l1',
-                'dev_regularizer_factor': 10,
+                'deviation_n_layers': 5,
+                'deviation_n_units': 32,
+                'deviation_activation': 'tanh',
+                'deviation_normalization': 'layer',
+                'deviation_regularizer': 'l1',
+                'deviation_regularizer_factor': 10,
                 'batch_size': 128,
                 'learning_rate': 0.005,
-                'lr_decay': 0.1,
+                'learning_rate_decay': 0.1,
                 'n_epochs': 30,
-                'do_kl_annealing': True,
+                'kl_annealing': True,
                 'kl_annealing_curve': 'tanh',
                 'kl_annealing_sharpness': 10,
                 'n_kl_annealing_epochs': 15,
@@ -595,17 +595,17 @@ def train_hive(
         "n_sessions": data.n_sessions,
         "sequence_length": 200,
         "spatial_embeddings_dim": 2,
-        "dev_n_layers": 5,
-        "dev_n_units": 32,
-        "dev_activation": "tanh",
-        "dev_normalization": "layer",
-        "dev_regularizer": "l1",
-        "dev_regularizer_factor": 10,
+        "deviation_n_layers": 5,
+        "deviation_n_units": 32,
+        "deviation_activation": "tanh",
+        "deviation_normalization": "layer",
+        "deviation_regularizer": "l1",
+        "deviation_regularizer_factor": 10,
         "batch_size": 128,
         "learning_rate": 0.005,
-        "lr_decay": 0.1,
+        "learning_rate_decay": 0.1,
         "n_epochs": 30,
-        "do_kl_annealing": True,
+        "kl_annealing": True,
         "kl_annealing_curve": "tanh",
         "kl_annealing_sharpness": 10,
         "n_kl_annealing_epochs": 15,
@@ -626,8 +626,8 @@ def train_hive(
     # Set regularizers
     model.set_regularizers(data)
 
-    # Set deviation initializer
-    model.set_dev_parameters_initializer(data)
+    # Set the initial deviation magnitudes
+    model.set_deviation_parameters(data)
 
     # Initialize HIVE
     _logger.info(f"Using init_kwargs: {init_kwargs}")
@@ -651,17 +651,18 @@ def train_hive(
         os.makedirs(inf_params_dir, exist_ok=True)
 
         # Get the inferred parameters
-        alpha = model.get_alpha(data)
+        gamma = model.get_gamma(data)
         means = model.get_means()
         covs = model.get_covariances()
         initial_state_probs = model.get_initial_state_probs()
         trans_prob = model.get_trans_prob()
-        session_means, session_covs = model.get_session_means_covariances()
-        summed_embeddings = model.get_summed_embeddings()
-        embedding_weights = model.get_embedding_weights()
+        session_means = model.get_session_means()
+        session_covs = model.get_session_covariances()
+        summed_embeddings = model.get_session_embeddings()
+        embedding_weights = model.get_label_embeddings()
 
         # Save inferred parameters
-        save(f"{inf_params_dir}/alp.pkl", alpha)
+        save(f"{inf_params_dir}/alp.pkl", gamma)
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
         save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
@@ -710,9 +711,10 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
         save(f"{inf_params_dir}/covs.npy", covs)
 
         if model.config.model_name == "HIVE":
-            session_means, session_covs = model.get_session_means_covariances()
-            summed_embeddings = model.get_summed_embeddings()
-            embedding_weights = model.get_embedding_weights()
+            session_means = model.get_session_means()
+            session_covs = model.get_session_covariances()
+            summed_embeddings = model.get_session_embeddings()
+            embedding_weights = model.get_label_embeddings()
             save(f"{inf_params_dir}/session_means.npy", session_means)
             save(f"{inf_params_dir}/session_covs.npy", session_covs)
             save(f"{inf_params_dir}/summed_embeddings.npy", summed_embeddings)
@@ -740,9 +742,10 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
             save(f"{inf_params_dir}/trans_prob.npy", trans_prob)
 
         if model.config.model_name == "HIVE":
-            session_means, session_covs = model.get_session_means_covariances()
-            summed_embeddings = model.get_summed_embeddings()
-            embedding_weights = model.get_embedding_weights()
+            session_means = model.get_session_means()
+            session_covs = model.get_session_covariances()
+            summed_embeddings = model.get_session_embeddings()
+            embedding_weights = model.get_label_embeddings()
             save(f"{inf_params_dir}/session_means.npy", session_means)
             save(f"{inf_params_dir}/session_covs.npy", session_covs)
             save(f"{inf_params_dir}/summed_embeddings.npy", summed_embeddings)

@@ -1,7 +1,7 @@
 """Settings shared by several models."""
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Literal
 
 import numpy as np
 
@@ -147,3 +147,158 @@ class RNNConfig:
             "dropout": getattr(self, f"{network}_dropout"),
             "regularizer": getattr(self, f"{network}_regularizer"),
         }
+
+
+SESSION_PARAMETERS = """
+    n_sessions : int
+        Number of sessions.
+    embeddings_dim : int
+        Dimension of the session embeddings.
+    spatial_embeddings_dim : int
+        Dimension of the spatial embeddings (embeddings of the group
+        parameters).
+    unit_norm_embeddings : bool, optional
+        Should the embeddings of categorical session labels have unit norm?
+    deviation_n_layers : int, optional
+        Number of layers in the decoders of the session deviations.
+    deviation_n_units : int, optional
+        Number of units in each layer of the decoders.
+    deviation_normalization : str, optional
+        Normalization in the decoders. Either :code:`None`, :code:`'batch'`
+        or :code:`'layer'`.
+    deviation_activation : str, optional
+        Activation in the decoders.
+    deviation_dropout : float, optional
+        Dropout rate in the decoders.
+    deviation_regularizer : str, optional
+        Keras regularizer for the decoders, e.g. :code:`'l1'`.
+    deviation_regularizer_factor : float, optional
+        Factor the regularization of the decoders is multiplied by.
+    session_labels : list of osl_dynamics.data.SessionLabels, optional
+        Labels for each session. Defaults to a categorical label with a
+        different value for each session.
+"""
+
+
+@dataclass
+class SessionConfig:
+    """Settings for session-specific observation model parameters."""
+
+    n_sessions: int = None
+    embeddings_dim: int = None
+    spatial_embeddings_dim: int = None
+    unit_norm_embeddings: bool = False
+
+    deviation_n_layers: int = 0
+    deviation_n_units: int = None
+    deviation_normalization: str = None
+    deviation_activation: str = None
+    deviation_dropout: float = 0.0
+    deviation_regularizer: str = None
+    deviation_regularizer_factor: float = 0.0
+
+    session_labels: list = None
+
+    def validate_session_parameters(self) -> None:
+        from osl_dynamics.data import SessionLabels
+
+        if (
+            self.n_sessions is None
+            or self.embeddings_dim is None
+            or self.spatial_embeddings_dim is None
+        ):
+            raise ValueError(
+                "n_sessions, embeddings_dim and spatial_embeddings_dim must be passed."
+            )
+
+        if self.deviation_n_layers != 0 and self.deviation_n_units is None:
+            raise ValueError("Please pass deviation_n_units.")
+
+        if getattr(self, "diagonal_covariances", False):
+            raise ValueError(
+                "Diagonal covariances are not supported with session-specific "
+                "parameters."
+            )
+
+        if not self.session_labels:
+            self.session_labels = [
+                SessionLabels("session_id", np.arange(self.n_sessions), "categorical")
+            ]
+
+        label_names = []
+        for session_label in self.session_labels:
+            if session_label.name in label_names:
+                raise ValueError(f"Session label {session_label.name} is repeated.")
+            label_names.append(session_label.name)
+
+            if len(session_label.values) != self.n_sessions:
+                raise ValueError(
+                    f"Session label {session_label.name} must have "
+                    f"{self.n_sessions} values."
+                )
+
+    def deviation_kwargs(self) -> dict:
+        """Keyword arguments for the decoders of the session deviations."""
+        return {
+            "n_layers": self.deviation_n_layers,
+            "n_units": self.deviation_n_units,
+            "normalization": self.deviation_normalization,
+            "activation": self.deviation_activation,
+            "dropout": self.deviation_dropout,
+            "regularizer": self.deviation_regularizer,
+            "regularizer_factor": self.deviation_regularizer_factor,
+        }
+
+
+KL_ANNEALING_PARAMETERS = """
+    kl_annealing : bool, optional
+        Should we anneal the KL loss? The KL loss is multiplied by a factor
+        that increases from 0 to 1 over the annealing epochs.
+    kl_annealing_curve : str, optional
+        Shape of the annealing curve. Either :code:`'linear'` or :code:`'tanh'`.
+    kl_annealing_sharpness : float, optional
+        Sharpness of the annealing curve if :code:`kl_annealing_curve='tanh'`.
+    n_kl_annealing_epochs : int, optional
+        Number of epochs for KL annealing.
+"""
+
+
+@dataclass
+class KLAnnealingConfig:
+    """Settings for KL annealing."""
+
+    kl_annealing: bool = False
+    kl_annealing_curve: Literal["linear", "tanh"] = None
+    kl_annealing_sharpness: float = None
+    n_kl_annealing_epochs: int = None
+
+    def validate_kl_annealing_parameters(self) -> None:
+        if not self.kl_annealing:
+            return
+
+        if self.kl_annealing_curve is None:
+            raise ValueError(
+                "If we are performing KL annealing, kl_annealing_curve must be passed."
+            )
+
+        if self.kl_annealing_curve not in ["linear", "tanh"]:
+            raise ValueError("KL annealing curve must be 'linear' or 'tanh'.")
+
+        if self.kl_annealing_curve == "tanh":
+            if self.kl_annealing_sharpness is None:
+                raise ValueError(
+                    "kl_annealing_sharpness must be passed if "
+                    "kl_annealing_curve='tanh'."
+                )
+
+            if self.kl_annealing_sharpness < 0:
+                raise ValueError("KL annealing sharpness must be positive.")
+
+        if self.n_kl_annealing_epochs is None:
+            raise ValueError(
+                "If we are performing KL annealing, "
+                "n_kl_annealing_epochs must be passed."
+            )
+
+        if self.n_kl_annealing_epochs < 1:
+            raise ValueError("Number of KL annealing epochs must be greater than zero.")

@@ -149,7 +149,7 @@ class Network(VariationalNetworkBase):
         alpha = tf.nn.softmax(theta / self.alpha_temperature.value(), axis=-1)
 
         # Log-likelihood
-        ll = self.obs_model.log_likelihood(x, alpha)
+        ll, obs_kl = self.mixture_log_likelihood(inputs, alpha, training)
         ll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
 
         # Prior of theta
@@ -165,10 +165,33 @@ class Network(VariationalNetworkBase):
 
         return {
             "ll_loss": ll_loss,
-            "kl_loss": self.anneal(kl_loss, training),
+            "kl_loss": self.anneal(tf.add_n([kl_loss] + obs_kl), training),
             "theta": theta,
             "alpha": alpha,
         }
+
+    def mixture_log_likelihood(
+        self, inputs: dict, alpha: tf.Tensor, training: bool
+    ) -> Tuple[tf.Tensor, list]:
+        """Log-likelihood of each time point.
+
+        Parameters
+        ----------
+        inputs : dict
+            Batch.
+        alpha : tf.Tensor
+            Mixing coefficients. Shape is (batch_size, sequence_length, n_modes).
+        training : bool
+            Training mode.
+
+        Returns
+        -------
+        ll : tf.Tensor
+            Shape is (batch_size, sequence_length).
+        kl : list of tf.Tensor
+            KL losses from the observation model (none for DyNeMo).
+        """
+        return self.obs_model.log_likelihood(inputs["data"], alpha), []
 
 
 class Model(MVNMixin, VariationalModelBase):

@@ -217,6 +217,14 @@ class NetworkBase(tf.keras.Model):
             name: tf.keras.metrics.Mean(name=name)
             for name in ("loss",) + self.loss_names
         }
+        if "kl_loss" in self.loss_names:
+            self.kl_factor = self.add_weight(
+                name="kl_factor",
+                shape=(),
+                dtype="float32",
+                initializer="zeros" if config.kl_annealing else "ones",
+                trainable=False,
+            )
         self.n_skipped_steps = tf.Variable(
             0,
             trainable=False,
@@ -246,6 +254,12 @@ class NetworkBase(tf.keras.Model):
     def regularization(self) -> tf.Tensor:
         """Regularization added to the loss during training."""
         return tf.constant(0.0)
+
+    def anneal(self, kl_loss: tf.Tensor, training: bool) -> tf.Tensor:
+        """KL loss multiplied by the KL annealing factor during training."""
+        if training:
+            return kl_loss * self.kl_factor
+        return kl_loss
 
     def update_states(self, outputs: dict, finite: tf.Tensor) -> None:
         """Update weights that are not trained with gradients.
@@ -364,6 +378,49 @@ class NetworkBase(tf.keras.Model):
             for name, value in vars(self).items()
             if isinstance(value, tf.keras.layers.Layer) and not name.startswith("_")
         }
+
+
+def kl_annealing_schedule(
+    network: NetworkBase,
+    config: ConfigBase,
+    kl_annealing: Optional[bool],
+    n_kl_annealing_epochs: Optional[int],
+) -> Tuple[Tuple[tf.Variable, Callable], int]:
+    """Schedule for the KL annealing factor.
+
+    Parameters
+    ----------
+    network : NetworkBase
+        Network with a :code:`kl_factor`.
+    config : ConfigBase
+        Settings with the KL annealing parameters.
+    kl_annealing : bool
+        Should we anneal? Defaults to :code:`config.kl_annealing`.
+    n_kl_annealing_epochs : int
+        Number of annealing epochs. Defaults to
+        :code:`config.n_kl_annealing_epochs`.
+
+    Returns
+    -------
+    schedule : tuple
+        :code:`(network.kl_factor, function of the epoch)`.
+    n_epochs : int
+        Number of annealing epochs (0 without annealing).
+    """
+    if kl_annealing is None:
+        kl_annealing = config.kl_annealing
+    if not kl_annealing:
+        return (network.kl_factor, lambda epoch: 1.0), 0
+    n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
+
+    def factor(epoch):
+        if epoch == 0:
+            return 0.0
+        return schedules.kl_annealing_factor(
+            epoch, config.kl_annealing_curve, config.kl_annealing_sharpness, n_epochs
+        )
+
+    return (network.kl_factor, factor), n_epochs
 
 
 def _edge_effects_step_size(sequence_length: int) -> int:

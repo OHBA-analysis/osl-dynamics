@@ -133,12 +133,27 @@ class MarkovNetworkBase(NetworkBase):
         """
         return self.obs_model.log_likelihood(inputs["data"])
 
-    def call(self, inputs: dict, training: bool = False) -> dict:
-        ll = self.log_likelihood(inputs)
+    def markov_outputs(self, ll: tf.Tensor) -> dict:
+        """Posterior of the states and the expected log-likelihood loss.
+
+        Parameters
+        ----------
+        ll : tf.Tensor
+            Log-likelihood of each state.
+            Shape is (batch_size, sequence_length, n_states).
+
+        Returns
+        -------
+        outputs : dict
+            :code:`ll_loss`, :code:`gamma` and :code:`xi`.
+        """
         gamma, xi = self.markov_chain.posterior(ll)
         expected_ll = tf.reduce_sum(tf.cast(gamma, tf.float32) * ll, axis=-1)
         ll_loss = -ops.reduce_over_time(expected_ll, self.config.loss_reduction)
         return {"ll_loss": ll_loss, "gamma": gamma, "xi": xi}
+
+    def call(self, inputs: dict, training: bool = False) -> dict:
+        return self.markov_outputs(self.log_likelihood(inputs))
 
     def regularization(self) -> tf.Tensor:
         return self.obs_model.regularization()
