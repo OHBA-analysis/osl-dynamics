@@ -5,7 +5,7 @@ import tensorflow as tf
 from tensorflow.keras import regularizers
 import tensorflow_probability as tfp
 
-from osl_dynamics.inference.layers import add_epsilon
+from osl_dynamics.inference.legacy_layers import add_epsilon
 
 tfb = tfp.bijectors
 

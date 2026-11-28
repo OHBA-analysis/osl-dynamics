@@ -18,7 +18,7 @@ import tensorflow as tf
 
 from osl_dynamics import data
 import osl_dynamics.data.tf as dtf
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     TFConcatLayer,
     CorrelationMatricesLayer,
     DiagonalMatricesLayer,

@@ -9,7 +9,7 @@ import tensorflow as tf
 from tensorflow.keras import layers
 
 from osl_dynamics import data
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     VectorsLayer,
     SeparatePoissonLogLikelihoodLayer,
     HiddenMarkovStateInferenceLayer,

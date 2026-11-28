@@ -22,7 +22,7 @@ import tensorflow as tf
 from tensorflow.keras import layers
 
 import osl_dynamics.data.tf as dtf
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     VectorsLayer,
     CovarianceMatricesLayer,
     DiagonalMatricesLayer,

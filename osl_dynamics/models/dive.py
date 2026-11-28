@@ -18,7 +18,7 @@ from osl_dynamics.models.inf_mod_base import (
     VariationalInferenceModelBase,
 )
 import osl_dynamics.inference.initializers as osld_initializers
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     InferenceRNNLayer,
     LogLikelihoodLossLayer,
     VectorsLayer,

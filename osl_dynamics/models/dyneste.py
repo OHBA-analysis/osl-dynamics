@@ -15,7 +15,7 @@ from tensorflow.keras import layers
 
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import callbacks
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     CategoricalKLDivergenceLayer,
     CategoricalLogLikelihoodLossLayer,
     CovarianceMatricesLayer,

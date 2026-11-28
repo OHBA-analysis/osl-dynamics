@@ -12,7 +12,7 @@ import numpy as np
 import tensorflow as tf
 
 import osl_dynamics.data.tf as dtf
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     CovarianceMatricesLayer,
     DiagonalMatricesLayer,
     InferenceRNNLayer,

@@ -12,7 +12,7 @@ import tensorflow as tf
 from tensorflow.keras import layers
 
 from osl_dynamics.inference.initializers import WeightInitializer
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     HiddenMarkovStateInferenceLayer,
     SumLogLikelihoodLossLayer,
     DirichletConcentrationLayer,

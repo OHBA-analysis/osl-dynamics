@@ -8,7 +8,7 @@ import tensorflow as tf
 
 from osl_dynamics.models.dynemo import Config as DynemoConfig
 from osl_dynamics.models.dynemo import Model as DynemoModel
-from osl_dynamics.inference.layers import (
+from osl_dynamics.inference.legacy_layers import (
     OscillatorCovarianceMatricesLayer,
     InferenceRNNLayer,
     KLDivergenceLayer,
