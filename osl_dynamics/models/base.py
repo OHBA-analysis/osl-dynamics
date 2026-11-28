@@ -1009,8 +1009,7 @@ class ModelBase:
                 drop_last_batch=drop_last_batch,
             )
 
-        # Prebuilt dataset(s): the sequences were cut and shuffled when the
-        # dataset was made, so we can only check it was made the way we need
+        # Prebuilt datasets: check they were made with the settings needed
         for dataset in inputs if isinstance(inputs, list) else [inputs]:
             metadata = getattr(dataset, "osld_metadata", {})
             if not shuffle and not concatenate and metadata.get("shuffle", False):
