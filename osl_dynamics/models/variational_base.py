@@ -103,7 +103,7 @@ class VariationalModelBase(InitializationMixin, ModelBase):
             "learning_rate": (
                 self.network.optimizer.learning_rate,
                 lambda epoch: schedules.learning_rate(
-                    epoch, initial, decay, start - 1
+                    epoch, initial, decay, start
                 ),
             ),
             "kl_factor": kl_schedule,
