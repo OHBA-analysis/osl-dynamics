@@ -334,9 +334,17 @@ class NetworkBase(tf.keras.Model):
             re-initialize.
         """
         keep = keep or []
-        for name, layer in vars(self).items():
-            if isinstance(layer, tf.keras.layers.Layer) and name not in keep:
+        for name, layer in self.named_layers().items():
+            if name not in keep:
                 _reset_layer(layer)
+
+    def named_layers(self) -> Dict[str, tf.keras.layers.Layer]:
+        """Layers that are attributes of the network, keyed by attribute name."""
+        return {
+            name: value
+            for name, value in vars(self).items()
+            if isinstance(value, tf.keras.layers.Layer) and not name.startswith("_")
+        }
 
 
 def _edge_effects_step_size(sequence_length: int) -> int:
@@ -825,17 +833,13 @@ class ModelBase:
         *names : str
             Names of the layers (attributes of :code:`network`).
         """
-        layers = []
+        available = self.network.named_layers()
         for name in names:
-            layer = getattr(self.network, name, None)
-            if not isinstance(layer, tf.keras.layers.Layer):
-                available = [
-                    key
-                    for key, value in vars(self.network).items()
-                    if isinstance(value, tf.keras.layers.Layer)
-                ]
-                raise ValueError(f"No layer called {name}. Available layers: {available}")
-            layers.append(layer)
+            if name not in available:
+                raise ValueError(
+                    f"No layer called {name}. Available layers: {list(available)}"
+                )
+        layers = [available[name] for name in names]
         original = [layer.trainable for layer in layers]
         try:
             for layer in layers:
