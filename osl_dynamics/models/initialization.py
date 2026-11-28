@@ -22,8 +22,6 @@ set :meth:`InitializationMixin._supports_nfindr_initialization`).
 
 Models customize the loop through hooks:
 
-- :meth:`InitializationMixin._initialization_context`: settings that only
-  apply while initializing (e.g. the number of KL annealing epochs).
 - :meth:`InitializationMixin._restore_initialization`: how to load the
   weights of the best candidate.
 - :meth:`InitializationMixin._sample_labels`: how to sample a state
@@ -31,7 +29,6 @@ Models customize the loop through hooks:
 """
 
 import logging
-from contextlib import contextmanager
 from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
@@ -64,17 +61,8 @@ class InitializationMixin:
     :code:`get_weights`, :code:`set_weights` and :code:`make_dataset`.
     """
 
-    # Keyword arguments of the public methods that configure
-    # _initialization_context rather than fit
-    _initialization_context_keys = ()
-
     # ------------------------------------------------------------------
     # Hooks
-
-    @contextmanager
-    def _initialization_context(self, **kwargs):
-        """Settings that only apply while initializing. No-op by default."""
-        yield
 
     def _restore_initialization(self, weights: list, setup) -> None:
         """Load the weights of the best initialization.
@@ -210,15 +198,6 @@ class InitializationMixin:
             take or self.config.init_take,
         )
 
-    def _split_initialization_kwargs(self, kwargs: dict) -> Tuple[dict, dict]:
-        """Separate context keyword arguments from fit keyword arguments."""
-        context_kwargs = {
-            key: kwargs.pop(key)
-            for key in list(kwargs)
-            if key in self._initialization_context_keys
-        }
-        return context_kwargs, kwargs
-
     def _subset(self, training_dataset, take: Optional[float]):
         """A random fraction of the batches in a dataset."""
         if take is None or take >= 1:
@@ -322,8 +301,7 @@ class InitializationMixin:
         n_epochs, n_init, take : optional
             Settings, filled in from the config if :code:`None`.
         kwargs : dict
-            Keyword arguments for the fit method, possibly including
-            context keyword arguments.
+            Keyword arguments for :code:`fit`.
         uses_features : bool, optional
             Does the method set parameters from window features? If so
             the model must support that.
@@ -344,7 +322,6 @@ class InitializationMixin:
                 "Number of initializations was set to zero. Skipping initialization."
             )
             return
-        context_kwargs, kwargs = self._split_initialization_kwargs(kwargs)
 
         _logger.info(f"{name} initialization")
         training_dataset = self.make_dataset(
@@ -355,8 +332,7 @@ class InitializationMixin:
         candidates = make_candidates(subset, n_init)
         candidates = [(name_, subset, setup) for name_, setup in candidates]
 
-        with self._initialization_context(**context_kwargs):
-            return self._run_multistart(candidates, n_epochs, **kwargs)
+        return self._run_multistart(candidates, n_epochs, **kwargs)
 
     # ------------------------------------------------------------------
     # Building candidates from windows
@@ -431,8 +407,8 @@ class InitializationMixin:
             Fraction of total batches to take.
             By default we use the value passed in the config.
         kwargs : keyword arguments, optional
-            Keyword arguments for the fit method. Variational models also
-            accept :code:`n_kl_annealing_epochs`.
+            Keyword arguments for :code:`fit`, e.g. :code:`n_kl_annealing_epochs`
+            for models with KL annealing.
 
         Returns
         -------
@@ -518,8 +494,8 @@ class InitializationMixin:
             is separate from :code:`take`, which sets how much data each
             candidate is trained on.
         kwargs : keyword arguments, optional
-            Keyword arguments for the fit method. Variational models also
-            accept :code:`n_kl_annealing_epochs`.
+            Keyword arguments for :code:`fit`, e.g. :code:`n_kl_annealing_epochs`
+            for models with KL annealing.
 
         Returns
         -------
@@ -630,8 +606,8 @@ class InitializationMixin:
             so using the whole dataset can need more memory than the data.
             More windows make it more likely the purest windows are found.
         kwargs : keyword arguments, optional
-            Keyword arguments for the fit method. Variational models also
-            accept :code:`n_kl_annealing_epochs`.
+            Keyword arguments for :code:`fit`, e.g. :code:`n_kl_annealing_epochs`
+            for models with KL annealing.
 
         Returns
         -------
@@ -712,8 +688,8 @@ class InitializationMixin:
             How many subjects should we train on?
             By default we use the value passed in the config.
         kwargs : keyword arguments, optional
-            Keyword arguments for the fit method. Variational models also
-            accept :code:`n_kl_annealing_epochs`.
+            Keyword arguments for :code:`fit`, e.g. :code:`n_kl_annealing_epochs`
+            for models with KL annealing.
 
         Returns
         -------
@@ -726,7 +702,6 @@ class InitializationMixin:
                 "Number of initializations was set to zero. Skipping initialization."
             )
             return
-        context_kwargs, kwargs = self._split_initialization_kwargs(kwargs)
 
         _logger.info("Single subject initialization")
         datasets = self.make_dataset(training_data, shuffle=True)
@@ -738,8 +713,7 @@ class InitializationMixin:
         subjects = np.random.choice(len(datasets), n_init, replace=False)
         candidates = [(f"subject {s}", datasets[s], None) for s in subjects]
 
-        with self._initialization_context(**context_kwargs):
-            return self._run_multistart(candidates, n_epochs, **kwargs)
+        return self._run_multistart(candidates, n_epochs, **kwargs)
 
 
 def nfindr_covariances(

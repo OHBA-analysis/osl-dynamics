@@ -7,48 +7,34 @@ and a ``Model`` class.
 Code structure
 --------------
 
-The code is organized into three layers:
+Each model is built from three parts:
 
-**1. Base layer** (``mod_base.py``)
+- ``Config``: a dataclass with the settings. It combines groups of settings
+  shared by several models (:py:mod:`~osl_dynamics.models.configs`).
+- ``Network``: a Keras model whose layers (attributes such as ``obs_model``,
+  ``markov_chain``, ``inference_rnn`` and ``model_rnn``) are built from the
+  config. Its ``call`` method returns the loss terms (``ll_loss`` and, for
+  some models, ``kl_loss``) and inferred quantities.
+- ``Model``: the class used to train and analyze the model. It holds the
+  config and the network (``model.network``).
 
-- :py:class:`~osl_dynamics.models.mod_base.BaseModelConfig` — Common
-  configuration shared by all models (learning rate, batch size, number of
-  modes/states, etc.).
-- :py:class:`~osl_dynamics.models.mod_base.ModelBase` — Abstract base class
-  that wraps a Keras model. Provides the training loop (``fit``),
-  initialization, checkpointing, and attribute delegation to the underlying
-  Keras model. Subclasses must implement ``build_model()``.
+The base classes are:
 
-**2. Inference layer** (``inf_mod_base.py``)
-
-Two parallel branches extend ``ModelBase`` for different inference paradigms:
-
-- **Variational inference** — For models with continuous latent variables
-  (mode mixing coefficients inferred by an RNN). Adds KL annealing and
-  alpha temperature handling.
-
-  - :py:class:`~osl_dynamics.models.inf_mod_base.VariationalInferenceModelConfig`
-  - :py:class:`~osl_dynamics.models.inf_mod_base.VariationalInferenceModelBase`
-  - Used by: DyNeMo, M-DyNeMo, SC-DyNeMo, DIVE, DyNeStE.
-
-- **Markov state inference** — For models with discrete hidden states
-  (state sequence inferred by the Baum-Welch algorithm). Adds transition
-  probability learning and state initialization.
-
-  - :py:class:`~osl_dynamics.models.inf_mod_base.MarkovStateInferenceModelConfig`
-  - :py:class:`~osl_dynamics.models.inf_mod_base.MarkovStateInferenceModelBase`
-  - Used by: HMM, HMM-Poisson, HIVE.
-
-Both branches share the initialization methods in
-:py:class:`~osl_dynamics.models.initialization.InitializationMixin`
-(``initialization.py``): a multi-start loop that trains a few candidate
-initializations briefly and keeps the best.
-
-**3. Full model**
-
-Each model combines a ``Config`` (via multiple inheritance from
-``BaseModelConfig`` + an inference config) and a ``Model`` (inheriting from
-the appropriate inference base class):
+- :py:mod:`~osl_dynamics.models.base`: ``ConfigBase``, ``NetworkBase``
+  (training step) and ``ModelBase`` (``fit``, ``train``, ``freeze``,
+  ``save``/``load``, etc.).
+- :py:mod:`~osl_dynamics.models.markov_base`: models with a hidden Markov
+  chain (HMM, HMM-Poisson, HMM-Dirichlet, HIVE). The posterior of the states
+  is calculated with the Baum-Welch algorithm and the transition probability
+  matrix is updated with an exponential moving average.
+- :py:mod:`~osl_dynamics.models.variational_base`: models trained with
+  amortized variational inference (DyNeMo, SC-DyNeMo, DyNeStE, M-DyNeMo,
+  DIVE).
+- :py:class:`~osl_dynamics.models.initialization.InitializationMixin`:
+  initialization methods (multi-start: candidate initializations are trained
+  briefly and the best is kept).
+- :py:mod:`~osl_dynamics.models.observation`: getters, setters and
+  regularizers shared by models with the same observation model.
 
 .. list-table::
    :header-rows: 1
@@ -64,6 +50,9 @@ the appropriate inference base class):
    * - :py:mod:`~osl_dynamics.models.hmm_poi`
      - Markov
      - HMM with Poisson observations.
+   * - :py:mod:`~osl_dynamics.models.hmm_dirichlet`
+     - Markov
+     - HMM with Dirichlet observations for compositional data.
    * - :py:mod:`~osl_dynamics.models.hive`
      - Markov
      - HMM with Integrated Variability Estimation
@@ -89,11 +78,6 @@ the appropriate inference base class):
      - Dynamic Network States (discrete states with
        non-Markovian temporal model).
        See :doc:`model description </user_guide/models/dyneste>`.
-
-**Utilities** (``obs_mod.py``)
-
-Shared functions for getting/setting observation model parameters
-(means, covariances, embeddings, regularizers).
 
 Tutorials
 ---------
