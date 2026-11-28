@@ -165,7 +165,8 @@ def train_hmm(
 
         # Get the inferred parameters
         alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
         initial_state_probs = model.get_initial_state_probs()
         trans_prob = model.get_trans_prob()
 
@@ -309,7 +310,8 @@ def train_dynemo(
 
         # Get the inferred parameters
         alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
 
         # Save inferred parameters
         save(f"{inf_params_dir}/alp.pkl", alpha)
@@ -648,7 +650,8 @@ def train_hive(
 
         # Get the inferred parameters
         alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
         initial_state_probs = model.get_initial_state_probs()
         trans_prob = model.get_trans_prob()
         session_means, session_covs = model.get_session_means_covariances()
@@ -699,11 +702,12 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
     model = load(model_dir)
 
     if observation_model_only:
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
 
-        if model.name == "HIVE":
+        if model.config.model_name == "HIVE":
             session_means, session_covs = model.get_session_means_covariances()
             summed_embeddings = model.get_summed_embeddings()
             embedding_weights = model.get_embedding_weights()
@@ -712,24 +716,25 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
             save(f"{inf_params_dir}/summed_embeddings.npy", summed_embeddings)
             save(f"{inf_params_dir}/embedding_weights.pkl", embedding_weights)
     else:
-        if model.name == "HIVE" and not data.get_session_labels():
+        if model.config.model_name == "HIVE" and not data.get_session_labels():
             data.add_session_labels(
                 "session_id", np.arange(data.n_sessions), "categorical"
             )
 
         alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
         save(f"{inf_params_dir}/alp.pkl", alpha)
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
 
-        if model.name in ["HMM", "HIVE"]:
+        if model.config.model_name in ["HMM", "HIVE"]:
             initial_state_probs = model.get_initial_state_probs()
             trans_prob = model.get_trans_prob()
             save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
             save(f"{inf_params_dir}/trans_prob.npy", trans_prob)
 
-        if model.name == "HIVE":
+        if model.config.model_name == "HIVE":
             session_means, session_covs = model.get_session_means_covariances()
             summed_embeddings = model.get_summed_embeddings()
             embedding_weights = model.get_embedding_weights()

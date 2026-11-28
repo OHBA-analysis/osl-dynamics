@@ -307,6 +307,32 @@ class EMADecayCallback(callbacks.Callback):
         ema_optimizer.decay.assign(new_value)
 
 
+class ScheduleCallback(callbacks.Callback):
+    """Set values that change with the epoch at the start of each epoch.
+
+    The values are added to the logs at the end of each epoch.
+
+    Parameters
+    ----------
+    schedules : dict
+        Maps a name to a :code:`(variable, function)` pair. At the start of
+        each epoch, the variable is set to :code:`function(epoch)`.
+    """
+
+    def __init__(self, schedules: Dict[str, Tuple[tf.Variable, callable]]) -> None:
+        super().__init__()
+        self.schedules = schedules
+
+    def on_epoch_begin(self, epoch: int, logs: Optional[Dict] = None) -> None:
+        for variable, function in self.schedules.values():
+            variable.assign(function(epoch))
+
+    def on_epoch_end(self, epoch: int, logs: Optional[Dict] = None) -> None:
+        if logs is not None:
+            for name, (variable, _) in self.schedules.items():
+                logs[name] = float(variable.numpy())
+
+
 class SaveBestCallback(callbacks.ModelCheckpoint):
     """Callback to save the best model.
 
