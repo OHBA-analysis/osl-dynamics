@@ -1,39 +1,57 @@
-"""HMM-Dirichlet for compositional mode time courses.
+"""HMM with a Dirichlet observation model for compositional data.
 
-The sequence length is measured in hidden-state windows. Data contains raw
-samples. The emission uses the mean per-sample log-density.
+The data is split into windows of :code:`window_size` samples and the hidden
+state is constant within a window. :code:`sequence_length` is the number of
+windows in each sequence. The log-likelihood of a state for a window is the
+mean log-density of the samples in the window.
 """
 
 import os
 from dataclasses import dataclass
 
 import numpy as np
-import tensorflow as tf
-from tensorflow.keras import layers
 
-from osl_dynamics.inference.initializers import WeightInitializer
-from osl_dynamics.inference.legacy_layers import (
-    HiddenMarkovStateInferenceLayer,
-    SumLogLikelihoodLossLayer,
-    DirichletConcentrationLayer,
-    WindowedDirichletLogLikelihoodLayer,
+from osl_dynamics.inference.layers import DirichletLayer
+from osl_dynamics.models.base import (
+    INITIALIZATION_PARAMETERS,
+    TRAINING_PARAMETERS,
+    ConfigBase,
 )
-from osl_dynamics.models.mod_base import BaseModelConfig
-from osl_dynamics.models.inf_mod_base import (
-    _remove_edge_effects,
-    MarkovStateInferenceModelConfig,
-    MarkovStateInferenceModelBase,
+from osl_dynamics.models.configs import add_parameters
+from osl_dynamics.models.markov_base import (
+    MARKOV_PARAMETERS,
+    MarkovConfig,
+    MarkovModelBase,
+    MarkovNetworkBase,
 )
 
 
+@add_parameters(MARKOV_PARAMETERS, INITIALIZATION_PARAMETERS, TRAINING_PARAMETERS)
 @dataclass
-class Config(BaseModelConfig, MarkovStateInferenceModelConfig):
-    """HMM-Dirichlet settings.
+class Config(ConfigBase, MarkovConfig):
+    """Settings for HMM-Dirichlet.
 
-    ``window_size`` is raw samples per state; ``sequence_length`` is states per
-    sequence. For the thesis these are 100 and 500, respectively. The model's
-    posterior sampling frequency is the input frequency divided by window_size.
-    ``optimizer_kwargs`` supports the old scripts' explicit Adam settings.
+    Parameters
+    ----------
+    model_name : str, optional
+        Model name.
+    n_states : int
+        Number of states.
+    n_channels : int
+        Number of channels (categories).
+    sequence_length : int
+        Number of windows in each sequence passed to the model. Each
+        sequence has :code:`sequence_length * window_size` samples.
+    window_size : int, optional
+        Number of samples in each window. The state probabilities have a
+        sampling frequency of the data's divided by :code:`window_size`.
+    learn_concentration : bool, optional
+        Should we make the concentrations trainable?
+    initial_concentration : np.ndarray or str, optional
+        Initialization for the concentrations. Shape must be
+        (n_states, n_channels). A str is a path to a :code:`.npy` file.
+    concentration_epsilon : float, optional
+        Minimum value of the concentrations.
     """
 
     model_name: str = "HMM-Dirichlet"
@@ -41,13 +59,12 @@ class Config(BaseModelConfig, MarkovStateInferenceModelConfig):
     learn_concentration: bool = True
     initial_concentration: np.ndarray = None
     concentration_epsilon: float = 1e-9
-    optimizer_kwargs: dict = None
     init_method: str = "random_subset"
     n_init: int = 3
     n_init_epochs: int = 1
     init_take: float = 1.0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.model_name != "HMM-Dirichlet":
             raise ValueError("model_name must be HMM-Dirichlet.")
         for key in ["window_size", "sequence_length", "n_channels", "n_states"]:
@@ -69,10 +86,6 @@ class Config(BaseModelConfig, MarkovStateInferenceModelConfig):
             or self.concentration_epsilon <= 0
         ):
             raise ValueError("concentration_epsilon must be finite and positive.")
-        if self.optimizer_kwargs is not None and not isinstance(
-            self.optimizer_kwargs, dict
-        ):
-            raise ValueError("optimizer_kwargs must be a dictionary.")
         if isinstance(self.initial_concentration, (str, os.PathLike)):
             self.initial_concentration = np.load(self.initial_concentration)
         if self.initial_concentration is not None:
@@ -89,7 +102,7 @@ class Config(BaseModelConfig, MarkovStateInferenceModelConfig):
                 raise ValueError(
                     "initial_concentration must be finite and exceed epsilon."
                 )
-        self.validate_hmm_parameters()
+        self.validate_markov_parameters()
         self.validate_dimension_parameters()
         self.validate_training_parameters()
         for name, shape in [
@@ -105,151 +118,86 @@ class Config(BaseModelConfig, MarkovStateInferenceModelConfig):
                 raise ValueError(f"Invalid {name}.")
 
 
-class Model(MarkovStateInferenceModelBase):
-    """Dirichlet HMM whose posterior has one row per raw-sample window."""
+class Network(MarkovNetworkBase):
+    """Keras network for HMM-Dirichlet.
 
-    config_type = Config
+    Parameters
+    ----------
+    config : osl_dynamics.models.hmm_dirichlet.Config
+    """
+
+    def __init__(self, config: Config) -> None:
+        super().__init__(config)
+        self.obs_model = DirichletLayer(
+            config.n_states,
+            config.n_channels,
+            config.window_size,
+            config.learn_concentration,
+            config.initial_concentration,
+            config.concentration_epsilon,
+            name="obs_model",
+        )
 
     @property
-    def raw_sequence_length(self):
+    def input_sequence_length(self) -> int:
         return self.config.sequence_length * self.config.window_size
 
-    def build_model(self):
-        c = self.config
-        x = layers.Input((self.raw_sequence_length, c.n_channels), name="data")
-        concentration = DirichletConcentrationLayer(
-            c.n_states,
-            c.n_channels,
-            c.learn_concentration,
-            c.initial_concentration,
-            c.concentration_epsilon,
-            name="concentration",
-        )(x)
-        ll = WindowedDirichletLogLikelihoodLayer(c.window_size, name="ll")(
-            [x, concentration]
-        )
-        inference = HiddenMarkovStateInferenceLayer(
-            c.n_states,
-            c.sequence_length,
-            c.initial_trans_prob,
-            c.trans_prob_prior,
-            c.initial_state_probs,
-            c.learn_trans_prob,
-            c.learn_initial_state_probs,
-            implementation=c.baum_welch_implementation,
-            dtype="float64",
-            name="hid_state_inf",
-        )
-        gamma, xi = inference(ll)
-        loss = SumLogLikelihoodLossLayer(c.loss_calc, name="ll_loss")([ll, gamma])
-        self.model = tf.keras.Model(
-            {"data": x}, {"ll_loss": loss, "gamma": gamma, "xi": xi}, name=c.model_name
-        )
 
-    def _base_optimizer(self):
-        c = self.config
-        options = dict(c.optimizer_kwargs or {})
-        options.setdefault("learning_rate", c.learning_rate)
-        if c.gradient_clip is not None:
-            options.setdefault("clipnorm", c.gradient_clip)
-        return tf.keras.optimizers.get(
-            {"class_name": c.optimizer.lower(), "config": options}
-        )
+class Model(MarkovModelBase):
+    """HMM-Dirichlet.
 
-    def _dataset_sequence_length(self) -> int:
-        return self.raw_sequence_length
+    Parameters
+    ----------
+    config : osl_dynamics.models.hmm_dirichlet.Config
+    """
 
-    def get_training_time_series(self, training_data, prepared=True, concatenate=False):
-        return training_data.trim_time_series(
-            self.raw_sequence_length, prepared=prepared, concatenate=concatenate
-        )
+    config_type = Config
+    network_type = Network
 
-    def get_concentration(self):
-        return self.model.get_layer("concentration")(tf.constant(1)).numpy()
+    @property
+    def raw_sequence_length(self) -> int:
+        """Number of samples in each sequence."""
+        return self.network.input_sequence_length
 
-    def get_observation_model_parameters(self):
+    def get_concentration(self) -> np.ndarray:
+        """Concentrations. Shape is (n_states, n_channels)."""
+        return self.network.obs_model.concentration.value().numpy()
+
+    def get_observation_model_parameters(self) -> np.ndarray:
+        """Concentrations."""
         return self.get_concentration()
 
-    def set_concentration(self, concentration, update_initializer=True):
-        value = np.asarray(concentration, dtype=np.float32)
-        c = self.config
-        if value.shape != (c.n_states, c.n_channels) or not np.isfinite(value).all():
-            raise ValueError(
-                "Concentration must be finite with shape (n_states, n_channels)."
-            )
-        if np.any(value <= c.concentration_epsilon):
-            raise ValueError("Concentrations must exceed epsilon.")
-        layer = self.model.get_layer("concentration")
-        kernel = layer.bijector.inverse(value - c.concentration_epsilon).numpy()
-        tensor = layer.layers[0]
-        tensor.tensor.assign(kernel)
-        if update_initializer:
-            tensor.tensor_initializer = WeightInitializer(kernel)
+    def set_concentration(
+        self, concentration: np.ndarray, update_initializer: bool = True
+    ) -> None:
+        """Set the concentrations.
+
+        Parameters
+        ----------
+        concentration : np.ndarray
+            Concentrations. Shape must be (n_states, n_channels) and all values
+            must be greater than :code:`config.concentration_epsilon`.
+        update_initializer : bool, optional
+            Should we use this value when the model is reset?
+        """
+        self.network.obs_model.concentration.assign(concentration, update_initializer)
 
     def set_observation_model_parameters(
-        self, observation_model_parameters, update_initializer=True
-    ):
-        self.set_concentration(observation_model_parameters, update_initializer)
+        self, concentration: np.ndarray, update_initializer: bool = True
+    ) -> None:
+        """Set the concentrations.
 
-    def get_log_likelihood(self, x):
-        """Return (batch, windows, states) mean-sample log-densities."""
-        return self.model.get_layer("ll")(
-            [tf.convert_to_tensor(x), tf.convert_to_tensor(self.get_concentration())]
-        ).numpy()
-
-    def get_alpha(
-        self, dataset, concatenate=False, remove_edge_effects=False, **kwargs
-    ):
-        if self.is_multi_gpu:
-            raise ValueError("Load with single_gpu=True before inference.")
-        length = self.config.sequence_length
-        if remove_edge_effects and length % 2:
-            raise ValueError("Overlapping inference requires an even sequence_length.")
-        datasets = self.make_dataset(
-            dataset,
-            step_size=self.raw_sequence_length // 2 if remove_edge_effects else None,
-        )
-        verbose = kwargs.pop("verbose", 1)
-        result = []
-        for ds in self._session_batches(datasets, "Inferring alpha", verbose):
-            batches = [
-                self.predict(batch, verbose=0, **kwargs)["gamma"] for batch in ds
-            ]
-            if not batches:
-                raise ValueError("A session contains no complete sequence.")
-            a = np.concatenate(batches)
-            if remove_edge_effects:
-                result.append(np.concatenate(_remove_edge_effects(a, length // 2)))
-            else:
-                result.append(a.reshape(-1, self.config.n_states))
-        return np.concatenate(result) if concatenate or len(result) == 1 else result
-
-    def evidence(self, dataset):
-        """Log forward score per window (or sequence for loss_calc='sum').
-
-        The thesis's mean log-density is a tempered emission, not the normalized
-        joint density of all raw samples in a window.
+        Parameters
+        ----------
+        concentration : np.ndarray
+            Concentrations. Shape must be (n_states, n_channels).
+        update_initializer : bool, optional
+            Should we use this value when the model is reset?
         """
-        from scipy.special import logsumexp
+        self.set_concentration(concentration, update_initializer)
 
-        with np.errstate(divide="ignore"):
-            log_trans = np.log(self.get_trans_prob())
-            log_initial = np.log(self.get_initial_state_probs())
-        scores = []
-        for batch in self.make_dataset(dataset, concatenate=True):
-            ll = self.get_log_likelihood(batch["data"])
-            forward = ll[:, 0] + log_initial
-            for t in range(1, ll.shape[1]):
-                forward = ll[:, t] + logsumexp(forward[:, :, None] + log_trans, axis=1)
-            scores.extend(logsumexp(forward, axis=-1))
-        if not scores:
-            raise ValueError("No complete sequences.")
-        return float(
-            np.mean(scores)
-            / (self.config.sequence_length if self.config.loss_calc == "mean" else 1)
-        )
-
-    def get_n_params_generative_model(self):
+    def get_n_params_generative_model(self) -> int:
+        """Number of trainable parameters in the generative model."""
         c = self.config
         return (
             int(c.learn_concentration) * c.n_states * c.n_channels
@@ -257,11 +205,8 @@ class Model(MarkovStateInferenceModelBase):
             + int(c.learn_initial_state_probs) * (c.n_states - 1)
         )
 
-    def set_regularizers(self, training_dataset):
-        raise NotImplementedError("No data-dependent Dirichlet regularizer is defined.")
-
     @property
-    def _supports_feature_initialization(self):
+    def _supports_feature_initialization(self) -> bool:
         return True
 
     def _sample_labels(self, n_samples, stay_prob):

@@ -458,6 +458,188 @@ class MVNLayer(layers.Layer):
         return self.means.regularization() + self.covariances.regularization()
 
 
+class PoissonLayer(layers.Layer):
+    """Poisson observation model with a rate for each channel and state.
+
+    Parameters
+    ----------
+    n_states : int
+        Number of states.
+    n_channels : int
+        Number of channels.
+    learn_log_rates : bool
+        Should the log-rates be trainable?
+    initial_log_rates : np.ndarray or str, optional
+        Initial log-rates. Shape must be (n_states, n_channels).
+    """
+
+    def __init__(
+        self,
+        n_states: int,
+        n_channels: int,
+        learn_log_rates: bool,
+        initial_log_rates: Optional[Union[np.ndarray, str]] = None,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.log_rates = VectorsLayer(
+            n_states, n_channels, learn_log_rates, initial_log_rates, name="log_rates"
+        )
+        self.built = True
+
+    def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
+        """Log-likelihood of each state.
+
+        Parameters
+        ----------
+        x : tf.Tensor
+            Counts. Shape is (batch_size, sequence_length, n_channels).
+
+        Returns
+        -------
+        log_likelihood : tf.Tensor
+            Shape is (batch_size, sequence_length, n_states).
+        """
+        log_rates = self.log_rates.value()[tf.newaxis, tf.newaxis]
+        poisson = tfp.distributions.Poisson(log_rate=log_rates, allow_nan_stats=False)
+        return tf.reduce_sum(poisson.log_prob(tf.expand_dims(x, axis=2)), axis=-1)
+
+    def regularization(self) -> tf.Tensor:
+        """No regularization."""
+        return tf.constant(0.0)
+
+
+class ConcentrationLayer(ParameterLayer):
+    """Positive concentrations of Dirichlet distributions.
+
+    The value is :code:`softplus(kernel) + epsilon`.
+
+    Parameters
+    ----------
+    n : int
+        Number of distributions.
+    m : int
+        Number of categories.
+    learn : bool
+        Should the concentrations be trainable?
+    initial_value : np.ndarray or str, optional
+        Initial value. Shape must be (n, m) and all values must be greater
+        than epsilon.
+    epsilon : float, optional
+        Value added after the softplus.
+    """
+
+    def __init__(
+        self,
+        n: int,
+        m: int,
+        learn: bool,
+        initial_value: Optional[Union[np.ndarray, str]] = None,
+        epsilon: float = 1e-9,
+        **kwargs,
+    ) -> None:
+        self.value_shape = (n, m)
+        self.epsilon = epsilon
+        self.bijector = tfb.Softplus()
+
+        def initializer():
+            if learn:
+                return initializers.TruncatedNormal(mean=0, stddev=1)((n, m))
+            return tf.zeros((n, m))
+
+        super().__init__((n, m), initializer, initial_value, learn, **kwargs)
+
+    def _prepare(self, value: np.ndarray) -> np.ndarray:
+        value = super()._prepare(value)
+        if not np.isfinite(value).all() or np.any(value <= self.epsilon):
+            raise ValueError("Concentrations must be finite and exceed epsilon.")
+        return value
+
+    def transform(self, kernel: tf.Tensor) -> tf.Tensor:
+        return self.bijector(kernel) + self.epsilon
+
+    def inverse_transform(self, value: np.ndarray) -> np.ndarray:
+        return self.bijector.inverse(value - self.epsilon)
+
+
+class DirichletLayer(layers.Layer):
+    """Dirichlet observation model for compositional data in windows.
+
+    The data is split into windows of :code:`window_size` samples. The
+    log-likelihood of a state for a window is the mean log-density of the
+    samples in the window.
+
+    Parameters
+    ----------
+    n_states : int
+        Number of states.
+    n_channels : int
+        Number of channels (categories).
+    window_size : int
+        Number of samples in each window.
+    learn_concentration : bool
+        Should the concentrations be trainable?
+    initial_concentration : np.ndarray or str, optional
+        Initial concentrations. Shape must be (n_states, n_channels).
+    concentration_epsilon : float, optional
+        Minimum value of the concentrations.
+    """
+
+    def __init__(
+        self,
+        n_states: int,
+        n_channels: int,
+        window_size: int,
+        learn_concentration: bool,
+        initial_concentration: Optional[Union[np.ndarray, str]] = None,
+        concentration_epsilon: float = 1e-9,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.window_size = window_size
+        self.concentration = ConcentrationLayer(
+            n_states,
+            n_channels,
+            learn_concentration,
+            initial_concentration,
+            concentration_epsilon,
+            name="concentration",
+        )
+        self.built = True
+
+    def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
+        """Log-likelihood of each state for each window.
+
+        Parameters
+        ----------
+        x : tf.Tensor
+            Compositional data.
+            Shape is (batch_size, n_windows * window_size, n_channels).
+
+        Returns
+        -------
+        log_likelihood : tf.Tensor
+            Shape is (batch_size, n_windows, n_states).
+        """
+        x = tf.convert_to_tensor(x)
+        concentration = tf.cast(self.concentration.value(), x.dtype)
+        x = tf.clip_by_value(x, tf.cast(1e-9, x.dtype), tf.cast(1, x.dtype))
+        x = x / tf.reduce_sum(x, axis=-1, keepdims=True)
+        # mean(log(x)) over each window is a sufficient statistic
+        log_x = tf.reshape(
+            tf.math.log(x), [tf.shape(x)[0], -1, self.window_size, tf.shape(x)[2]]
+        )
+        mean_log_x = tf.reduce_mean(log_x, axis=2)
+        normalizer = tf.math.lgamma(
+            tf.reduce_sum(concentration, axis=-1)
+        ) - tf.reduce_sum(tf.math.lgamma(concentration), axis=-1)
+        return tf.einsum("btc,kc->btk", mean_log_x, concentration - 1) + normalizer
+
+    def regularization(self) -> tf.Tensor:
+        """No regularization."""
+        return tf.constant(0.0)
+
+
 class MarkovChainLayer(layers.Layer):
     """Hidden Markov chain.
 

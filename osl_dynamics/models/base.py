@@ -129,6 +129,11 @@ class ConfigBase:
         if self.loss_reduction not in ["mean", "sum"]:
             raise ValueError("loss_reduction must be 'mean' or 'sum'.")
 
+        if self.optimizer_kwargs is not None and not isinstance(
+            self.optimizer_kwargs, dict
+        ):
+            raise ValueError("optimizer_kwargs must be a dictionary.")
+
     def validate_dimension_parameters(self) -> None:
         if self.n_modes is None and self.n_states is None:
             raise ValueError("Either n_modes or n_states must be passed.")
@@ -994,8 +999,9 @@ class ModelBase:
         dataset : osl_dynamics.data.Data or tf.data.Dataset
             Data.
         keys : tuple of str
-            Outputs to return. Each must have shape
-            (batch_size, sequence_length, ...).
+            Outputs to return. Each must have shape (batch_size, n_times, ...),
+            where n_times is the number of time points in each output
+            sequence.
         desc : str
             Description for the progress bar.
         concatenate : bool, optional
@@ -1032,7 +1038,9 @@ class ModelBase:
             for key in keys:
                 value = np.concatenate(session[key])
                 if remove_edge_effects:
-                    value = _remove_edge_effects(value, step_size)
+                    value = _remove_edge_effects(
+                        value, _edge_effects_step_size(value.shape[1])
+                    )
                 outputs[key].append(np.concatenate(value))
 
         for key in keys:
