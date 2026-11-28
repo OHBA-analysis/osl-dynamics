@@ -186,19 +186,6 @@ def _reset_layer(layer: tf.keras.layers.Layer) -> None:
         variable = getattr(container, name, None)
         if variable is not None:
             variable.assign(_draw(initializer, variable.shape))
-    if isinstance(container, tf.keras.layers.LSTMCell) and container.unit_forget_bias:
-        # Bias of the forget gate is one, as when the layer is built
-        units = container.units
-        container.bias.assign(
-            tf.concat(
-                [
-                    _draw(container.bias_initializer, (units,)),
-                    tf.ones((units,)),
-                    _draw(container.bias_initializer, (2 * units,)),
-                ],
-                axis=0,
-            )
-        )
     if container is not layer:
         return
     for sublayer in layer._flatten_layers(include_self=False, recursive=False):
