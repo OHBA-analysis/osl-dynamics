@@ -190,7 +190,7 @@ class VariationalModelBase(InitializationMixin, ModelBase):
         return outputs["alpha"]
 
     def losses(self, dataset, verbose: int = 1) -> Tuple[float, float]:
-        """Log-likelihood and KL losses.
+        """Log-likelihood and KL losses, averaged over sequences.
 
         :code:`theta` is the posterior mean (no sampling).
 
@@ -212,11 +212,13 @@ class VariationalModelBase(InitializationMixin, ModelBase):
         dataset = self.make_dataset(dataset, concatenate=True)
         ll_loss = []
         kl_loss = []
+        weights = []
         for batch in progress(dataset, desc="Calculating losses", disable=not verbose):
             outputs = self.network.infer(batch, ("ll_loss", "kl_loss"))
             ll_loss.append(outputs["ll_loss"])
             kl_loss.append(outputs["kl_loss"])
-        return np.mean(ll_loss), np.mean(kl_loss)
+            weights.append(batch["data"].shape[0])
+        return np.average(ll_loss, weights=weights), np.average(kl_loss, weights=weights)
 
     def free_energy(
         self, dataset, concatenate: bool = True, verbose: int = 1
