@@ -321,11 +321,6 @@ class MarkovModelBase(ModelBase):
             )
         return HMM(trans_prob).generate_states(n_samples)
 
-    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
-        """State labels sampled from the transition probability matrix
-        (:code:`stay_prob` is ignored)."""
-        return np.argmax(self.sample_state_time_course(n_samples), axis=1)
-
     def free_energy(
         self, dataset: TrainingData, concatenate: bool = True
     ) -> Union[float, np.ndarray]:

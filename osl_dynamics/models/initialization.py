@@ -16,7 +16,6 @@ initial parameters (:code:`None` to start from the parameters given by
 
 :code:`initialization` runs the method named by :code:`config.init_method`.
 The random state time course initialization uses the hooks
-:meth:`~InitializationMixin._sample_labels`,
 :meth:`~InitializationMixin._window_features` and
 :meth:`~InitializationMixin._set_parameters_from_features`, which models
 with a supported observation model implement.
@@ -83,28 +82,6 @@ class InitializationMixin:
     def _min_window_samples(self) -> int:
         """Fewest samples a state needs to estimate its parameters."""
         return 2
-
-    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
-        """Sample a state label for each sample.
-
-        The labels come from a Markov chain with :code:`stay_prob` on the
-        diagonal of the transition probability matrix and uniform
-        probabilities elsewhere.
-
-        Parameters
-        ----------
-        n_samples : int
-            Number of samples.
-        stay_prob : float
-            Stay probability.
-
-        Returns
-        -------
-        labels : np.ndarray
-            State labels. Shape is (n_samples,).
-        """
-        sim = HMM(trans_prob="uniform", stay_prob=stay_prob, n_states=self._n_states)
-        return np.argmax(sim.generate_states(n_samples), axis=1)
 
     def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
         """Summarize windows of data as feature vectors.
@@ -345,9 +322,8 @@ class InitializationMixin:
             By default we use the value passed in the config.
         stay_prob : float, optional
             Stay probability (diagonal for the transition probability
-            matrix). Other states have uniform probability. Ignored by
-            HMM-family models, which sample the state time course from
-            their current transition probability matrix.
+            matrix) of the sampled state time course. Other states have
+            uniform probability.
         n_batches : int, optional
             Number of batches used to set each candidate's initial
             parameters, :code:`None` for the whole dataset. A batch gives
@@ -396,9 +372,8 @@ class InitializationMixin:
             Training data, shuffled.
         stay_prob : float, optional
             Stay probability (diagonal for the transition probability
-            matrix). Other states have uniform probability. Ignored by
-            HMM-family models, which sample the state time course from
-            their current transition probability matrix.
+            matrix) of the sampled state time course. Other states have
+            uniform probability.
         n_batches : int, optional
             Number of batches to use, :code:`None` for the whole dataset.
         """
@@ -419,7 +394,9 @@ class InitializationMixin:
 
         A state time course is sampled for each batch and the samples
         assigned to each state are pooled over batches before the features
-        are calculated.
+        are calculated. Each state in the state time course covers
+        :code:`input_sequence_length // sequence_length` samples (the window
+        size for HMM-Dirichlet, otherwise one).
 
         Parameters
         ----------
@@ -436,12 +413,17 @@ class InitializationMixin:
             Shape is (n_states, n_features).
         """
         n_states = self._n_states
+        samples_per_state = (
+            self.keras_model.input_sequence_length // self.config.sequence_length
+        )
+        chain = HMM(trans_prob="uniform", stay_prob=stay_prob, n_states=n_states)
         if n_batches is not None:
             dataset = dataset.take(n_batches)
         samples = [[] for _ in range(n_states)]
         for batch in dataset:
             data = np.concatenate(batch["data"])
-            labels = self._sample_labels(data.shape[0], stay_prob)
+            states = chain.generate_states(data.shape[0] // samples_per_state)
+            labels = np.repeat(np.argmax(states, axis=1), samples_per_state)
             for k in range(n_states):
                 samples[k].append(data[labels == k])
         windows = [np.concatenate(s) if s else np.empty((0, 1)) for s in samples]

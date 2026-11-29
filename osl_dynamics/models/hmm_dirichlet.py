@@ -176,12 +176,6 @@ class Model(MarkovModelBase):
             + int(c.learn_initial_state_probs) * (c.n_states - 1)
         )
 
-    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
-        """Sample a state for each window and repeat it for its samples."""
-        n_windows = n_samples // self.config.window_size
-        states = super()._sample_labels(n_windows, stay_prob)
-        return np.repeat(states, self.config.window_size)
-
     def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
         """Per-channel mean, mean square and mean log of the composition."""
         c = self.config
