@@ -143,9 +143,9 @@ class Model(MarkovModelBase):
         """
         self.set_log_rates(log_rates, update_initializer)
 
-    def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
-        """Mean counts of each window."""
-        return np.stack([np.mean(w, axis=0) for w in windows])
+    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
+        """Mean counts of each state's samples."""
+        return np.stack([np.mean(x, axis=0) for x in samples])
 
     def _set_parameters_from_features(self, features: np.ndarray) -> None:
         if self.config.learn_log_rates:

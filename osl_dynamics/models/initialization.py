@@ -16,7 +16,7 @@ initial parameters (:code:`None` to start from the parameters given by
 
 :code:`initialization` runs the method named by :code:`config.init_method`.
 The random state time course initialization uses the hooks
-:meth:`~InitializationMixin._window_features` and
+:meth:`~InitializationMixin._state_features` and
 :meth:`~InitializationMixin._set_parameters_from_features`, which models
 with a supported observation model implement.
 """
@@ -54,7 +54,7 @@ class InitializationMixin:
     :code:`make_dataset`.
     """
 
-    # Can the parameters be set from window features?
+    # Can the parameters be set from the samples assigned to each state?
     _supports_feature_initialization = False
 
     # Are the covariances at each time point a mixture of the mode
@@ -79,22 +79,22 @@ class InitializationMixin:
         return getattr(self.config, "n_states", None) or self.config.n_modes
 
     @property
-    def _min_window_samples(self) -> int:
+    def _min_state_samples(self) -> int:
         """Fewest samples a state needs to estimate its parameters."""
         return 2
 
-    def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
-        """Summarize windows of data as feature vectors.
+    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
+        """Summarize the samples assigned to each state as a feature vector.
 
         Parameters
         ----------
-        windows : list of np.ndarray
-            Each with shape (n_samples, n_channels).
+        samples : list of np.ndarray
+            Samples of each state. Each with shape (n_samples, n_channels).
 
         Returns
         -------
         features : np.ndarray
-            Shape is (n_windows, n_features).
+            Shape is (n_states, n_features).
         """
         raise NotImplementedError
 
@@ -104,7 +104,7 @@ class InitializationMixin:
         Parameters
         ----------
         features : np.ndarray
-            Shape is (n_states, n_features), see :meth:`_window_features`.
+            Shape is (n_states, n_features), see :meth:`_state_features`.
         """
         raise NotImplementedError
 
@@ -358,34 +358,6 @@ class InitializationMixin:
             candidates.append((str(n), dataset, setup))
         return self._run_multistart(candidates, n_epochs, **kwargs)
 
-    def set_random_state_time_course_initialization(
-        self,
-        training_dataset: tf.data.Dataset,
-        stay_prob: float = 0.9,
-        n_batches: Optional[int] = N_FEATURE_BATCHES,
-    ) -> None:
-        """Sets the observation model based on a random state time course.
-
-        Parameters
-        ----------
-        training_dataset : tf.data.Dataset
-            Training data, shuffled.
-        stay_prob : float, optional
-            Stay probability (diagonal for the transition probability
-            matrix) of the sampled state time course. Other states have
-            uniform probability.
-        n_batches : int, optional
-            Number of batches to use, :code:`None` for the whole dataset.
-        """
-        self._check_supported(
-            self._supports_feature_initialization, "random state time course"
-        )
-        _logger.info("Setting parameters from a random state time course")
-        features = self._state_time_course_features(
-            training_dataset, stay_prob, n_batches
-        )
-        self._set_parameters_from_features(features)
-
     def _state_time_course_features(
         self, dataset: tf.data.Dataset, stay_prob: float, n_batches: Optional[int]
     ) -> np.ndarray:
@@ -419,23 +391,23 @@ class InitializationMixin:
         chain = HMM(trans_prob="uniform", stay_prob=stay_prob, n_states=n_states)
         if n_batches is not None:
             dataset = dataset.take(n_batches)
-        samples = [[] for _ in range(n_states)]
+        batches = [[] for _ in range(n_states)]
         for batch in dataset:
             data = np.concatenate(batch["data"])
             states = chain.generate_states(data.shape[0] // samples_per_state)
             labels = np.repeat(np.argmax(states, axis=1), samples_per_state)
             for k in range(n_states):
-                samples[k].append(data[labels == k])
-        windows = [np.concatenate(s) if s else np.empty((0, 1)) for s in samples]
-        n_samples = min(w.shape[0] for w in windows)
-        if n_samples < self._min_window_samples:
+                batches[k].append(data[labels == k])
+        samples = [np.concatenate(b) if b else np.empty((0, 1)) for b in batches]
+        n_samples = min(s.shape[0] for s in samples)
+        if n_samples < self._min_state_samples:
             raise ValueError(
                 f"A state was assigned {n_samples} samples, fewer than the "
-                f"{self._min_window_samples} needed to estimate its parameters "
+                f"{self._min_state_samples} needed to estimate its parameters "
                 f"with {self.config.n_channels} channels. Increase n_batches, "
                 "batch_size or sequence_length."
             )
-        return self._window_features(windows)
+        return self._state_features(samples)
 
     def nfindr_initialization(
         self,

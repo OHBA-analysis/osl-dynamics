@@ -21,7 +21,8 @@ class MVNMixin:
     # Does set_regularizers set a prior on the covariances?
     _covariances_prior = True
 
-    # Can the initialization set the means and covariances from windows?
+    # Can the initialization set the means and covariances from the samples
+    # assigned to each state?
     _supports_feature_initialization = True
 
     def get_means(self) -> np.ndarray:
@@ -79,24 +80,24 @@ class MVNMixin:
         self.set_covariances(parameters[1], update_initializer)
 
     @property
-    def _min_window_samples(self) -> int:
+    def _min_state_samples(self) -> int:
         """A covariance needs more samples than channels."""
         return 2 * self.config.n_channels
 
-    def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
+    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
         """The mean (if means are learnt) and the upper triangle of the
-        covariance of each window."""
+        covariance of each state's samples."""
         n_channels = self.config.n_channels
         covariances = np.stack(
             [
-                np.atleast_2d(np.cov(w, rowvar=False)).reshape(n_channels, n_channels)
-                for w in windows
+                np.atleast_2d(np.cov(x, rowvar=False)).reshape(n_channels, n_channels)
+                for x in samples
             ]
         )
         i, j = np.triu_indices(n_channels)
         features = covariances[:, i, j]
         if self.config.learn_means:
-            means = np.stack([np.mean(w, axis=0) for w in windows])
+            means = np.stack([np.mean(x, axis=0) for x in samples])
             features = np.concatenate([means, features], axis=1)
         return features
 

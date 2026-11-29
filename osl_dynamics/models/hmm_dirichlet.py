@@ -176,11 +176,12 @@ class Model(MarkovModelBase):
             + int(c.learn_initial_state_probs) * (c.n_states - 1)
         )
 
-    def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
-        """Per-channel mean, mean square and mean log of the composition."""
+    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
+        """Per-channel mean, mean square and mean log of the composition of
+        each state's samples."""
         c = self.config
         features = []
-        for x in windows:
+        for x in samples:
             x = np.asarray(x, dtype=float).reshape(-1, c.n_channels)
             if not np.isfinite(x).all() or np.any(x < 0) or np.any(x.sum(-1) <= 0):
                 raise ValueError("Invalid compositional data.")
