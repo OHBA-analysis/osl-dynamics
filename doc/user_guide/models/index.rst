@@ -79,7 +79,7 @@ Choosing a Model
 
 The :doc:`FAQ </faq>` has more guidance on choosing a model, the number of states/modes and the other hyperparameters.
 
-Further models are documented in the API reference only: :mod:`DIVE <osl_dynamics.models.dive>` (DyNeMo with embeddings for inter-session variability), :mod:`SC-DyNeMo <osl_dynamics.models.sc_dynemo>` (single-channel DyNeMo), :mod:`HMM-Poisson <osl_dynamics.models.hmm_poi>` (an HMM for spike count data) and :mod:`HMM-Dirichlet <osl_dynamics.models.hmm_dirichlet>`. There are example scripts for training each model on simulated data in `examples/simulation <https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples/simulation>`_.
+Further models are documented in the API reference only: :mod:`DIVE <osl_dynamics.models.dive>` (DyNeMo with embeddings for inter-session variability), :mod:`SC-DyNeMo <osl_dynamics.models.sc_dynemo>` (single-channel DyNeMo), :mod:`HMM-Poisson <osl_dynamics.models.hmm_poisson>` (an HMM for spike count data) and :mod:`HMM-Dirichlet <osl_dynamics.models.hmm_dirichlet>`. There are example scripts for training each model on simulated data in `examples/simulation <https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples/simulation>`_.
 
 .. toctree::
    :maxdepth: 1

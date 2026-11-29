@@ -47,7 +47,7 @@ The base classes are:
      - Markov
      - Hidden Markov Model with MVN observations.
        See :doc:`model description </user_guide/models/hmm>`.
-   * - :py:mod:`~osl_dynamics.models.hmm_poi`
+   * - :py:mod:`~osl_dynamics.models.hmm_poisson`
      - Markov
      - HMM with Poisson observations.
    * - :py:mod:`~osl_dynamics.models.hmm_dirichlet`
@@ -131,7 +131,7 @@ try:
         mdynemo,
         sc_dynemo,
         hmm,
-        hmm_poi,
+        hmm_poisson,
         hive,
         dive,
         dyneste,
@@ -149,7 +149,7 @@ models = {
     "M-DyNeMo": mdynemo.Model,
     "SC-DyNeMo": sc_dynemo.Model,
     "HMM": hmm.Model,
-    "HMM-Poisson": hmm_poi.Model,
+    "HMM-Poisson": hmm_poisson.Model,
     "HMM-Dirichlet": hmm_dirichlet.Model,
     "HIVE": hive.Model,
     "DIVE": dive.Model,

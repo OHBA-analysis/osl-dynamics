@@ -61,7 +61,7 @@ class Network(MarkovNetworkBase):
 
     Parameters
     ----------
-    config : osl_dynamics.models.hmm_poi.Config
+    config : osl_dynamics.models.hmm_poisson.Config
     """
 
     def __init__(self, config: Config) -> None:
@@ -80,7 +80,7 @@ class Model(MarkovModelBase):
 
     Parameters
     ----------
-    config : osl_dynamics.models.hmm_poi.Config
+    config : osl_dynamics.models.hmm_poisson.Config
     """
 
     config_type = Config

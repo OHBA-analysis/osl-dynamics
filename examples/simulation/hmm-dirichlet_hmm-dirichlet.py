@@ -1,7 +1,7 @@
-"""Example script for running HMM_Dirchlet inference on simulated HMM-Dirichlet data.
+"""Example script for running HMM-Dirichlet inference on simulated HMM-Dirichlet data.
 
 This script should take less than a couple minutes to run and
-currently the  dice coefficient is ~0.99.
+currently the dice coefficient is ~0.99.
 """
 
 import os

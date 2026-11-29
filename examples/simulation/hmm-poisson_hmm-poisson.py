@@ -1,4 +1,4 @@
-"""Example script for running HMM_Poisson inference on simulated HMM-POI data.
+"""Example script for running HMM-Poisson inference on simulated HMM-Poisson data.
 
 This script should take less than a couple minutes to run and
 currently the  dice coefficient is ~0.99.
@@ -8,9 +8,9 @@ import os
 import pickle
 import numpy as np
 
-from osl_dynamics.simulation import HMM_Poi
+from osl_dynamics.simulation import HMM_Poisson
 from osl_dynamics.data import Data
-from osl_dynamics.models.hmm_poi import Config, Model
+from osl_dynamics.models.hmm_poisson import Config, Model
 from osl_dynamics.inference import modes, metrics
 
 # Create directory for results
@@ -20,7 +20,7 @@ os.makedirs(results_dir, exist_ok=True)
 #%% Simulate data
 
 print("Simulating data")
-sim = HMM_Poi(
+sim = HMM_Poisson(
     n_samples=25600,
     rates="random",
     n_states=5,

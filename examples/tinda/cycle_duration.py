@@ -24,7 +24,7 @@ import statsmodels.formula.api as smf
 
 from osl_dynamics.data import Data
 from osl_dynamics.inference import modes
-from osl_dynamics.models.hmm_poi import Config, Model
+from osl_dynamics.models.hmm_poisson import Config, Model
 
 # ------------ Directories -------------#
 

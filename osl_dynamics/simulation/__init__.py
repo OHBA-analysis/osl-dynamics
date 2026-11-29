@@ -62,7 +62,7 @@ The following classes combine common pairs:
 
 - :py:class:`HMM_MVN`, :py:class:`HMM_OscillatoryMVN`, :py:class:`HMM_MAR`,
   :py:class:`HMM_TDECovs`, :py:class:`HMM_OscillatoryBursts`,
-  :py:class:`HMM_Poi`, :py:class:`HMM_Dirichlet`.
+  :py:class:`HMM_Poisson`, :py:class:`HMM_Dirichlet`.
 - :py:class:`HSMM_MVN`, :py:class:`MixedHSMM_MVN`,
   :py:class:`HierarchicalHMM_MVN`, :py:class:`MDyn_HMM_MVN`.
 - :py:class:`MixedSine_MVN`.
@@ -98,7 +98,7 @@ from osl_dynamics.simulation.hmm import (
     MDyn_HMM_MVN,
     HierarchicalHMM_MVN,
     MSess_HMM_MVN,
-    HMM_Poi,
+    HMM_Poisson,
     HMM_Dirichlet,
 )
 from osl_dynamics.simulation.hsmm import HSMM, MixedHSMM, HSMM_MVN, MixedHSMM_MVN
