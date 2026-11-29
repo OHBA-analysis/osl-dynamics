@@ -15,10 +15,10 @@ from osl_dynamics.inference.layers import (
     OscillatorCovarianceMatricesLayer,
 )
 from osl_dynamics.models import dynemo
-from osl_dynamics.models.configs import add_parameters
+from osl_dynamics.models.configs import document_parameters
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(dynemo.Config):
     """Settings for SC-DyNeMo.

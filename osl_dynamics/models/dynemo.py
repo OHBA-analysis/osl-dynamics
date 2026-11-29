@@ -15,7 +15,7 @@ from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
     MVNConfig,
     RNNConfig,
-    add_parameters,
+    document_parameters,
 )
 from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.models.variational_base import (
@@ -27,7 +27,7 @@ from osl_dynamics.models.variational_base import (
 from osl_dynamics.utils.progress import progress
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(
     ConfigBase, VariationalConfig, AlphaTemperatureConfig, RNNConfig, MVNConfig
@@ -104,19 +104,7 @@ class Network(VariationalNetworkBase):
 
     def make_obs_model(self, config: Config) -> MixtureMVNLayer:
         """Observation model."""
-        return MixtureMVNLayer(
-            config.n_modes,
-            config.n_channels,
-            config.learn_means,
-            config.learn_covariances,
-            config.initial_means,
-            config.initial_covariances,
-            config.covariances_epsilon,
-            config.diagonal_covariances,
-            config.means_regularizer,
-            config.covariances_regularizer,
-            name="obs_model",
-        )
+        return MixtureMVNLayer(config.n_modes, **config.mvn_kwargs(), name="obs_model")
 
     def call(self, inputs: dict, training: bool = False) -> dict:
         config = self.config
@@ -268,14 +256,14 @@ class Model(MVNMixin, VariationalModelBase):
             Shape is (n_sessions, n_modes, n_channels, n_channels).
         """
 
-        def outputs(data):
+        def session_result(data):
             alpha = self.get_alpha(data, concatenate=True, verbose=0)
             return alpha, self.get_means(), self.get_covariances()
 
         results = self._refit_sessions(
             training_data,
             freeze=["model_rnn"],
-            outputs=outputs,
+            session_result=session_result,
             desc="Fine tuning",
             epochs=n_epochs,
             learning_rate=learning_rate,
@@ -313,13 +301,13 @@ class Model(MVNMixin, VariationalModelBase):
             Shape is (n_sessions, n_modes, n_channels, n_channels).
         """
 
-        def outputs(data):
+        def session_result(data):
             return self.get_means(), self.get_covariances()
 
         results = self._refit_sessions(
             training_data,
             freeze=["inference_rnn", "model_rnn", "alpha_temperature"],
-            outputs=outputs,
+            session_result=session_result,
             desc="Dual estimation",
             epochs=n_epochs,
             learning_rate=learning_rate,

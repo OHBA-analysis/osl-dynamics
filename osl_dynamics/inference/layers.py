@@ -70,7 +70,7 @@ class ParameterLayer(layers.Layer):
             name="kernel",
             shape=shape,
             dtype="float32",
-            initializer=lambda shape, dtype=None: self._initial_kernel(),
+            initializer=lambda shape, dtype=None: self._starting_kernel(),
             trainable=learn,
         )
         self.built = True
@@ -106,7 +106,7 @@ class ParameterLayer(layers.Layer):
             )
         return kernel
 
-    def _initial_kernel(self) -> tf.Tensor:
+    def _starting_kernel(self) -> tf.Tensor:
         if self.initial_kernel is not None:
             return self.initial_kernel
         return self.initializer()
@@ -132,7 +132,7 @@ class ParameterLayer(layers.Layer):
 
     def reset(self) -> None:
         """Set the kernel to its initial value or a new random value."""
-        self.kernel.assign(self._initial_kernel())
+        self.kernel.assign(self._starting_kernel())
 
     def regularization(self) -> tf.Tensor:
         """Regularization of the parameter."""
@@ -471,14 +471,14 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
     """Covariance matrices of time-delay embedded oscillators.
 
     Each matrix is a Toeplitz matrix with
-    :code:`0.5 * amplitude**2 * cos(2 * pi * frequency * tau)` in each
-    diagonal, where :code:`tau` is the lag, plus a variance on the diagonal.
+    :code:`0.5 * amplitude**2 * cos(2 * pi * frequency * lag_time)` in each
+    diagonal, plus a variance on the diagonal.
 
     Parameters
     ----------
-    n : int
+    n_matrices : int
         Number of matrices.
-    m : int
+    n_lags : int
         Number of rows/columns (lags).
     sampling_frequency : float
         Sampling frequency in Hz.
@@ -492,8 +492,8 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
 
     def __init__(
         self,
-        n: int,
-        m: int,
+        n_matrices: int,
+        n_lags: int,
         sampling_frequency: float,
         frequency_range: list,
         learn: bool,
@@ -501,45 +501,48 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
-        self.m = m
-        self.n = n
+        self.n_matrices = n_matrices
+        self.n_lags = n_lags
         self.sampling_frequency = sampling_frequency
         self.epsilon = epsilon
-        self.tau = (
-            tf.expand_dims(tf.range(0, m, dtype=tf.float32), axis=0)
+        self.lag_times = (
+            tf.expand_dims(tf.range(0, n_lags, dtype=tf.float32), axis=0)
             / sampling_frequency
         )
+        shape = (n_matrices, 1)
         self.frequencies = ParameterLayer(
-            (n, 1),
+            shape,
             lambda: initializers.RandomUniform(
                 minval=frequency_range[0], maxval=frequency_range[1]
-            )((n, 1)),
+            )(shape),
             learn=learn,
             name="frequencies",
         )
         self.amplitudes = ParameterLayer(
-            (n, 1), lambda: tf.ones((n, 1)), learn=learn, name="amplitudes"
+            shape, lambda: tf.ones(shape), learn=learn, name="amplitudes"
         )
         self.variances = ParameterLayer(
-            (n, 1, 1),
-            lambda: tf.fill((n, 1, 1), tfp.math.softplus_inverse(0.05)),
+            shape + (1,),
+            lambda: tf.fill(shape + (1,), tfp.math.softplus_inverse(0.05)),
             learn=learn,
             name="variances",
         )
         self.built = True
 
     def value(self) -> tf.Tensor:
-        """Covariance matrices. Shape is (n, m, m)."""
+        """Covariance matrices. Shape is (n_matrices, n_lags, n_lags)."""
         frequency = tf.clip_by_value(
             self.frequencies.value(), 1, self.sampling_frequency / 2
         )
         amplitude = self.amplitudes.value()
         variance = tf.nn.softplus(self.variances.value())
-        oscillator = 0.5 * (amplitude**2) * tf.cos(2 * np.pi * frequency * self.tau)
+        oscillator = (
+            0.5 * (amplitude**2) * tf.cos(2 * np.pi * frequency * self.lag_times)
+        )
         covs = tf.linalg.LinearOperatorToeplitz(
             row=oscillator, col=oscillator
         ).to_dense()
-        covs = covs + tf.eye(self.m, batch_shape=[self.n]) * variance
+        covs = covs + tf.eye(self.n_lags, batch_shape=[self.n_matrices]) * variance
         return ops.add_epsilon(covs, self.epsilon, diag=True)
 
     def regularization(self) -> tf.Tensor:
@@ -769,7 +772,7 @@ class RNNLayer(layers.Layer):
             raise NotImplementedError(normalization)
 
         self.input_dropout = layers.Dropout(input_dropout)
-        self.rnn_layers = []
+        self.hidden_layers = []
         rnn_kwargs = {"unit_forget_bias": False} if rnn_type == "lstm" else {}
         for _ in range(n_layers):
             rnn = rnn_types[rnn_type](
@@ -783,11 +786,11 @@ class RNNLayer(layers.Layer):
             )
             if bidirectional:
                 rnn = layers.Bidirectional(rnn)
-            self.rnn_layers.append(rnn)
+            self.hidden_layers.append(rnn)
             if normalization is not None:
-                self.rnn_layers.append(normalizations[normalization]())
-            self.rnn_layers.append(layers.Activation(activation))
-            self.rnn_layers.append(layers.Dropout(dropout))
+                self.hidden_layers.append(normalizations[normalization]())
+            self.hidden_layers.append(layers.Activation(activation))
+            self.hidden_layers.append(layers.Dropout(dropout))
         self.output_layers = {
             name: layers.Dense(units, activation=output_activation, name=name)
             for name, (units, output_activation) in outputs.items()
@@ -795,7 +798,7 @@ class RNNLayer(layers.Layer):
 
     def call(self, inputs: tf.Tensor, training: Optional[bool] = None) -> dict:
         x = self.input_dropout(inputs, training=training)
-        for layer in self.rnn_layers:
+        for layer in self.hidden_layers:
             x = layer(x, training=training)
         return {name: layer(x) for name, layer in self.output_layers.items()}
 
@@ -916,8 +919,8 @@ class SessionDeviationLayer(layers.Layer):
     The deviation of each session and state is a magnitude times a map. The
     map is decoded from the session embedding and an embedding of the group
     parameter (the spatial embedding), and normalized. The magnitude is the
-    mean of a gamma posterior, :code:`alpha / beta`, with an exponential prior
-    whose rate is decoded from the embeddings.
+    mean of a gamma posterior, :code:`concentration / rate`, with an
+    exponential prior whose rate is decoded from the embeddings.
 
     Parameters
     ----------
@@ -978,13 +981,13 @@ class SessionDeviationLayer(layers.Layer):
                 value
             ) + initializers.TruncatedNormal(mean=0.0, stddev=0.1)(shape)
 
-        self.magnitude_alpha = ParameterLayer(
-            shape, initializer(1e-2), name="magnitude_alpha"
+        self.magnitude_concentration = ParameterLayer(
+            shape, initializer(1e-2), name="magnitude_concentration"
         )
-        self.magnitude_beta = ParameterLayer(
-            shape, initializer(5.0), name="magnitude_beta"
+        self.magnitude_rate = ParameterLayer(
+            shape, initializer(5.0), name="magnitude_rate"
         )
-        self.model_beta = layers.Dense(1, activation="softplus", name="model_beta")
+        self.prior_rate = layers.Dense(1, activation="softplus", name="prior_rate")
 
     def call(
         self,
@@ -1029,18 +1032,18 @@ class SessionDeviationLayer(layers.Layer):
         decoded = self.decoder(concat_embeddings, training=training)
         deviation_map = self.map_normalization(self.map(decoded))
 
-        alpha = ops.add_epsilon(
-            tf.nn.softplus(self.magnitude_alpha.value()), self.epsilon
+        concentration = ops.add_epsilon(
+            tf.nn.softplus(self.magnitude_concentration.value()), self.epsilon
         )
-        beta = ops.add_epsilon(
-            tf.nn.softplus(self.magnitude_beta.value()), self.epsilon
+        rate = ops.add_epsilon(
+            tf.nn.softplus(self.magnitude_rate.value()), self.epsilon
         )
-        model_beta = ops.add_epsilon(self.model_beta(decoded), self.epsilon)
-        posterior = tfp.distributions.Gamma(concentration=alpha, rate=beta)
-        prior = tfp.distributions.Exponential(rate=model_beta)
+        prior_rate = ops.add_epsilon(self.prior_rate(decoded), self.epsilon)
+        posterior = tfp.distributions.Gamma(concentration=concentration, rate=rate)
+        prior = tfp.distributions.Exponential(rate=prior_rate)
         kl = tf.reduce_sum(tfp.distributions.kl_divergence(posterior, prior))
 
-        return (alpha / beta) * deviation_map, kl
+        return (concentration / rate) * deviation_map, kl
 
     def regularization(self) -> tf.Tensor:
         """Regularization of the decoder."""
@@ -1131,7 +1134,7 @@ class SessionMVNLayer(layers.Layer):
             covariances_regularizer,
             name="covariances",
         )
-        self.embeddings = {
+        self.label_embeddings = {
             label.name: (
                 EmbeddingLayer(
                     label.n_classes,
@@ -1173,7 +1176,7 @@ class SessionMVNLayer(layers.Layer):
             values = tf.constant(label.values)
             if label.label_type == "continuous":
                 values = values[:, tf.newaxis]
-            embeddings += self.embeddings[label.name](values)
+            embeddings += self.label_embeddings[label.name](values)
         return embeddings
 
     def session_parameters(
@@ -1201,7 +1204,7 @@ class SessionMVNLayer(layers.Layer):
         n_sessions = tf.shape(embeddings)[0]
         group_means = self.means.value()
         group_covariances = self.covariances.value()
-        group_cholesky = self.bijector.inverse(group_covariances)
+        group_kernel = self.bijector.inverse(group_covariances)
         kl = []
 
         means_deviations = tf.zeros(
@@ -1214,7 +1217,7 @@ class SessionMVNLayer(layers.Layer):
             kl.append(means_kl)
 
         covariances_deviations = tf.zeros(
-            tf.concat([[n_sessions], tf.shape(group_cholesky)], axis=0)
+            tf.concat([[n_sessions], tf.shape(group_kernel)], axis=0)
         )
         if self.covariances_deviation is not None:
             flattened = self.bijector.inverse(
@@ -1227,7 +1230,7 @@ class SessionMVNLayer(layers.Layer):
 
         means = group_means[tf.newaxis] + means_deviations
         covariances = ops.add_epsilon(
-            self.bijector(group_cholesky[tf.newaxis] + covariances_deviations),
+            self.bijector(group_kernel[tf.newaxis] + covariances_deviations),
             self.epsilon,
             diag=True,
         )

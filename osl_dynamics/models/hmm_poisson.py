@@ -7,7 +7,7 @@ import numpy as np
 
 from osl_dynamics.inference.layers import PoissonLayer
 from osl_dynamics.models.base import ConfigBase
-from osl_dynamics.models.configs import add_parameters
+from osl_dynamics.models.configs import document_parameters
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
     MarkovModelBase,
@@ -15,7 +15,7 @@ from osl_dynamics.models.markov_base import (
 )
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(ConfigBase, MarkovConfig):
     """Settings for HMM-Poisson.

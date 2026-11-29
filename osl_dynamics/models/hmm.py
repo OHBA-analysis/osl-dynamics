@@ -20,7 +20,7 @@ import numpy as np
 from osl_dynamics.analysis.post_hoc import hmm_dual_estimation
 from osl_dynamics.inference.layers import MVNLayer
 from osl_dynamics.models.base import ConfigBase
-from osl_dynamics.models.configs import MVNConfig, add_parameters
+from osl_dynamics.models.configs import MVNConfig, document_parameters
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
     MarkovModelBase,
@@ -29,7 +29,7 @@ from osl_dynamics.models.markov_base import (
 from osl_dynamics.models.observation import MVNMixin
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(ConfigBase, MarkovConfig, MVNConfig):
     """Settings for the HMM.
@@ -72,17 +72,7 @@ class Network(MarkovNetworkBase):
     def __init__(self, config: Config) -> None:
         super().__init__(config)
         self.obs_model = MVNLayer(
-            config.n_states,
-            config.n_channels,
-            config.learn_means,
-            config.learn_covariances,
-            config.initial_means,
-            config.initial_covariances,
-            config.covariances_epsilon,
-            config.diagonal_covariances,
-            config.means_regularizer,
-            config.covariances_regularizer,
-            name="obs_model",
+            config.n_states, **config.mvn_kwargs(), name="obs_model"
         )
 
 
@@ -201,14 +191,14 @@ class Model(MVNMixin, MarkovModelBase):
             Shape is (n_sessions, n_states, n_channels, n_channels).
         """
 
-        def outputs(data):
+        def session_result(data):
             gamma = self.get_gamma(data, concatenate=True, verbose=0)
             return gamma, self.get_means(), self.get_covariances()
 
         results = self._refit_sessions(
             training_data,
             freeze=["markov_chain"],
-            outputs=outputs,
+            session_result=session_result,
             desc="Fine tuning",
             epochs=n_epochs,
             learning_rate=learning_rate,

@@ -4,6 +4,8 @@ import logging
 from typing import List, Tuple
 
 import numpy as np
+import tensorflow as tf
+import tensorflow_probability as tfp
 
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import regularizers
@@ -122,7 +124,11 @@ class MVNMixin:
         :code:`sigma=sqrt(log(2*range))`, otherwise an inverse Wishart prior is
         applied to the covariances with :code:`nu=n_channels-1+0.1` and
         :code:`psi=diag(range)`. :code:`range` is the range of each channel in
-        the data.
+        the data. For models with session-specific parameters, these priors
+        are on the group parameters, and the KL divergence of the deviation
+        magnitudes and the regularization of the deviation decoders are
+        divided by the number of sequences in the data (and the sequence
+        length if :code:`config.loss_reduction='mean'`).
 
         Parameters
         ----------
@@ -191,7 +197,7 @@ class SessionMVNMixin(MVNMixin):
         """
         embeddings = {}
         for label in self.config.session_labels:
-            layer = self.network.obs_model.embeddings[label.name]
+            layer = self.network.obs_model.label_embeddings[label.name]
             if label.label_type == "categorical":
                 embeddings[label.name] = layer.embeddings.numpy()
             else:
@@ -212,10 +218,8 @@ class SessionMVNMixin(MVNMixin):
             Embedding of each category (n_classes, embeddings_dim) for each
             label name.
         """
-        import tensorflow as tf
-
         for name, value in embeddings.items():
-            layer = self.network.obs_model.embeddings[name].embedding_layer
+            layer = self.network.obs_model.label_embeddings[name].embedding_layer
             layer.embeddings_initializer = tf.keras.initializers.Constant(
                 np.asarray(value, dtype=np.float32)
             )
@@ -233,9 +237,6 @@ class SessionMVNMixin(MVNMixin):
         training_data : osl_dynamics.data.Data or list of tf.data.Dataset
             Training data. Must have one dataset for each session.
         """
-        import tensorflow as tf
-        import tensorflow_probability as tfp
-
         datasets = self.make_dataset(training_data, shuffle=False, concatenate=False)
         if len(datasets) != self.config.n_sessions:
             raise ValueError(
@@ -252,11 +253,14 @@ class SessionMVNMixin(MVNMixin):
         def set_magnitude(deviation_layer, static_deviation):
             mean = np.mean(static_deviation, axis=1)
             var = mean / 5
-            alpha = tfp.math.softplus_inverse(np.square(mean) / var)[..., None, None]
-            beta = tfp.math.softplus_inverse(mean / var)[..., None, None]
+            concentration = tfp.math.softplus_inverse(np.square(mean) / var)
+            rate = tfp.math.softplus_inverse(mean / var)
             for layer, value in [
-                (deviation_layer.magnitude_alpha, alpha),
-                (deviation_layer.magnitude_beta, beta),
+                (
+                    deviation_layer.magnitude_concentration,
+                    concentration[..., None, None],
+                ),
+                (deviation_layer.magnitude_rate, rate[..., None, None]),
             ]:
                 shape = layer.kernel.shape
                 layer.initializer = lambda value=value, shape=shape: tf.cast(
@@ -281,22 +285,6 @@ class SessionMVNMixin(MVNMixin):
             )
 
         self.reset()
-
-    def set_regularizers(self, training_data) -> None:
-        """Set regularizers from the data.
-
-        The group means and covariances are regularized as in
-        :code:`MVNMixin.set_regularizers`. The KL divergence of the deviation
-        magnitudes and the regularization of the deviation decoders are
-        divided by the number of sequences in the data (and the sequence
-        length if :code:`config.loss_reduction='mean'`).
-
-        Parameters
-        ----------
-        training_data : osl_dynamics.data.Data or tf.data.Dataset
-            Training data.
-        """
-        super().set_regularizers(training_data)
 
     def _set_static_loss_scale(self, scale: float) -> None:
         obs_model = self.network.obs_model

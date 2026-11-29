@@ -6,7 +6,7 @@ from typing import Callable, Literal
 import numpy as np
 
 
-def add_parameters(cls: type) -> type:
+def document_parameters(cls: type) -> type:
     """Class decorator that adds the parameters of the base classes to the
     docstring.
 
@@ -70,6 +70,21 @@ class MVNConfig:
         if self.covariances_epsilon is None:
             self.covariances_epsilon = 1e-6 if self.learn_covariances else 0.0
 
+    def mvn_kwargs(self) -> dict:
+        """Keyword arguments for an :code:`MVNLayer` (other than the number
+        of states)."""
+        return {
+            "n_channels": self.n_channels,
+            "learn_means": self.learn_means,
+            "learn_covariances": self.learn_covariances,
+            "initial_means": self.initial_means,
+            "initial_covariances": self.initial_covariances,
+            "covariances_epsilon": self.covariances_epsilon,
+            "diagonal_covariances": self.diagonal_covariances,
+            "means_regularizer": self.means_regularizer,
+            "covariances_regularizer": self.covariances_regularizer,
+        }
+
 
 @dataclass
 class RNNConfig:
@@ -77,7 +92,7 @@ class RNNConfig:
 
     Parameters
     ----------
-    inference_rnn : str, optional
+    inference_rnn_type : str, optional
         RNN for the inference network. Either :code:`'gru'` or :code:`'lstm'`.
     inference_n_layers : int, optional
         Number of layers in the inference network.
@@ -93,7 +108,7 @@ class RNNConfig:
         Dropout rate in the inference network.
     inference_regularizer : str, optional
         Keras regularizer for the inference network.
-    model_rnn : str, optional
+    model_rnn_type : str, optional
         RNN for the model network. Either :code:`'gru'` or :code:`'lstm'`.
     model_n_layers : int, optional
         Number of layers in the model network.
@@ -111,7 +126,7 @@ class RNNConfig:
         Keras regularizer for the model network.
     """
 
-    inference_rnn: str = "lstm"
+    inference_rnn_type: str = "lstm"
     inference_n_layers: int = 1
     inference_n_units: int = None
     inference_normalization: str = None
@@ -119,7 +134,7 @@ class RNNConfig:
     inference_dropout: float = 0.0
     inference_regularizer: str = None
 
-    model_rnn: str = "lstm"
+    model_rnn_type: str = "lstm"
     model_n_layers: int = 1
     model_n_units: int = None
     model_normalization: str = None
@@ -134,22 +149,22 @@ class RNNConfig:
         if self.model_n_units is None:
             raise ValueError("Please pass model_n_units.")
 
-    def rnn_kwargs(self, network: str) -> dict:
+    def rnn_kwargs(self, prefix: str) -> dict:
         """Keyword arguments for an :code:`RNNLayer`.
 
         Parameters
         ----------
-        network : str
+        prefix : str
             Either :code:`'inference'` or :code:`'model'`.
         """
         return {
-            "rnn_type": getattr(self, f"{network}_rnn"),
-            "normalization": getattr(self, f"{network}_normalization"),
-            "activation": getattr(self, f"{network}_activation"),
-            "n_layers": getattr(self, f"{network}_n_layers"),
-            "n_units": getattr(self, f"{network}_n_units"),
-            "dropout": getattr(self, f"{network}_dropout"),
-            "regularizer": getattr(self, f"{network}_regularizer"),
+            "rnn_type": getattr(self, f"{prefix}_rnn_type"),
+            "normalization": getattr(self, f"{prefix}_normalization"),
+            "activation": getattr(self, f"{prefix}_activation"),
+            "n_layers": getattr(self, f"{prefix}_n_layers"),
+            "n_units": getattr(self, f"{prefix}_n_units"),
+            "dropout": getattr(self, f"{prefix}_dropout"),
+            "regularizer": getattr(self, f"{prefix}_regularizer"),
         }
 
 
@@ -241,9 +256,12 @@ class SessionConfig:
                     f"{self.n_sessions} values."
                 )
 
-    def deviation_kwargs(self) -> dict:
-        """Keyword arguments for the decoders of the session deviations."""
-        return {
+    def session_mvn_kwargs(self) -> dict:
+        """Keyword arguments for a :code:`SessionMVNLayer` (other than the
+        number of states). The config must also be an :code:`MVNConfig`."""
+        kwargs = self.mvn_kwargs()
+        del kwargs["diagonal_covariances"]
+        deviation_kwargs = {
             "n_layers": self.deviation_n_layers,
             "n_units": self.deviation_n_units,
             "normalization": self.deviation_normalization,
@@ -252,6 +270,14 @@ class SessionConfig:
             "regularizer": self.deviation_regularizer,
             "regularizer_factor": self.deviation_regularizer_factor,
         }
+        return dict(
+            kwargs,
+            session_labels=self.session_labels,
+            embeddings_dim=self.embeddings_dim,
+            spatial_embeddings_dim=self.spatial_embeddings_dim,
+            unit_norm_embeddings=self.unit_norm_embeddings,
+            deviation_kwargs=deviation_kwargs,
+        )
 
 
 @dataclass

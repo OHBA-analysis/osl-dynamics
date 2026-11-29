@@ -14,7 +14,7 @@ import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import ops, regularizers
 from osl_dynamics.inference.layers import MultiDynamicMVNLayer, RNNLayer
 from osl_dynamics.models.base import ConfigBase
-from osl_dynamics.models.configs import RNNConfig, add_parameters
+from osl_dynamics.models.configs import RNNConfig, document_parameters
 from osl_dynamics.models.variational_base import (
     VariationalConfig,
     VariationalModelBase,
@@ -25,7 +25,7 @@ from osl_dynamics.utils.progress import progress
 _logger = logging.getLogger("osl-dynamics")
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(ConfigBase, VariationalConfig, RNNConfig):
     """Settings for M-DyNeMo.

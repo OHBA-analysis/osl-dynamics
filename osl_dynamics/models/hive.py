@@ -10,12 +10,12 @@ import tensorflow as tf
 
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import SessionMVNLayer
-from osl_dynamics.models.base import ConfigBase, kl_annealing_schedule
+from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
     KLAnnealingConfig,
     MVNConfig,
     SessionConfig,
-    add_parameters,
+    document_parameters,
 )
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
@@ -25,7 +25,7 @@ from osl_dynamics.models.markov_base import (
 from osl_dynamics.models.observation import SessionMVNMixin
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(ConfigBase, MarkovConfig, KLAnnealingConfig, SessionConfig, MVNConfig):
     """Settings for HIVE.
@@ -72,31 +72,13 @@ class Network(MarkovNetworkBase):
 
     loss_names = ("ll_loss", "kl_loss")
     jit_compile_setting = False
+    session_inputs = True
 
     def __init__(self, config: Config) -> None:
         super().__init__(config)
         self.obs_model = SessionMVNLayer(
-            config.n_states,
-            config.n_channels,
-            config.session_labels,
-            config.embeddings_dim,
-            config.spatial_embeddings_dim,
-            config.unit_norm_embeddings,
-            config.learn_means,
-            config.learn_covariances,
-            config.initial_means,
-            config.initial_covariances,
-            config.covariances_epsilon,
-            config.means_regularizer,
-            config.covariances_regularizer,
-            config.deviation_kwargs(),
-            name="obs_model",
+            config.n_states, **config.session_mvn_kwargs(), name="obs_model"
         )
-
-    def example_inputs(self) -> dict:
-        inputs = super().example_inputs()
-        inputs["session_id"] = tf.zeros((1, self.input_sequence_length), dtype=tf.int32)
-        return inputs
 
     def log_likelihood(self, inputs: dict, training: bool = False) -> tf.Tensor:
         """Log-likelihood of each state.
@@ -170,7 +152,7 @@ class Model(SessionMVNMixin, MarkovModelBase):
         config.
         """
         values = super()._schedules(epochs, learning_rate, learning_rate_decay)
-        values["kl_factor"], _ = kl_annealing_schedule(
-            self.network, self.config, kl_annealing, n_kl_annealing_epochs
+        values["kl_factor"], _ = self._kl_factor_schedule(
+            kl_annealing, n_kl_annealing_epochs
         )
         return values

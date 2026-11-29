@@ -178,12 +178,12 @@ Code written for earlier versions may use names that no longer exist:
   - SC-DyNeMo: `get_amplitude`/`get_frequency`/`get_variance` → `get_amplitudes`/`get_frequencies`/`get_variances`.
   - `set_trainable(layer_names, False)` → `with model.freeze("model_rnn"):` (layer names are attributes of `model.network`, e.g. `obs_model`, `markov_chain`, `inference_rnn`, `model_rnn`).
   - `model.model` (the Keras model) → `model.network`; Keras methods are no longer forwarded from the model (use `model.get_weights()`, `model.summary()` or `model.network`).
-  - `fit(kl_annealing_callback=...)` → `fit(kl_annealing=...)`; DyNeStE `fit(gs_annealing_callback=...)` → `fit(gumbel_annealing=...)`.
+  - `fit(kl_annealing_callback=...)` → `fit(kl_annealing=...)`; DyNeStE `fit(gs_annealing_callback=...)` → `fit(gumbel_annealing=...)`; `fit(save_filepath=...)` → `best_filepath` (with `save_best_after`) or `checkpoint_dir` (with `checkpoint_freq`). History keys `rho` → `ema_decay` and DyNeStE `temperature` → `gumbel_temperature`.
   - `html_summary()`/`latex_summary()` → `summary_table("html")`/`summary_table("latex")`; `multistart_initialization` → `random_subset_initialization(take=1)`.
   - `osl_dynamics.models.hmm_poi` → `osl_dynamics.models.hmm_poisson`; `osl_dynamics.simulation.HMM_Poi` → `HMM_Poisson`.
   - `train(data, n_init=..., stay_prob=...)` → `train(data, init_kwargs={...})`: options for the initialization method go in `init_kwargs`; other keyword arguments go to `fit` (all except `epochs` and the saving options are also passed to the initialization).
   - `osl_dynamics.models.mod_base`, `inf_mod_base` and `obs_mod` → `osl_dynamics.models.base`, `markov_base`, `variational_base` and `observation`; `osl_dynamics.inference.initializers` and `optimizers` are removed; `KLAnnealingCallback`, `EMADecayCallback` and `GumbelSoftmaxAnnealingCallback` are removed.
-- Config fields (old → new): `lr_decay` → `learning_rate_decay`, `loss_calc` → `loss_reduction`, `do_kl_annealing` → `kl_annealing`, `do_gs_annealing`/`gs_*`/`*_gs_temperature` → `gumbel_annealing`/`gumbel_*`/`*_gumbel_temperature`, `dev_*` → `deviation_*`, `n_corr_modes` → `n_correlation_modes`, `*stds*`/`*corrs*` → `*standard_deviations*`/`*correlations*`. `strategy` and `multiple_dynamics` are removed. Models saved with earlier versions can't be loaded.
+- Config fields (old → new): `lr_decay` → `learning_rate_decay`, `loss_calc` → `loss_reduction`, `do_kl_annealing` → `kl_annealing`, `do_gs_annealing`/`gs_*`/`*_gs_temperature` → `gumbel_annealing`/`gumbel_*`/`*_gumbel_temperature`, `dev_*` → `deviation_*`, `n_corr_modes` → `n_correlation_modes`, `*stds*`/`*corrs*` → `*standard_deviations*`/`*correlations*`, `inference_rnn`/`model_rnn` → `inference_rnn_type`/`model_rnn_type`. `strategy` and `multiple_dynamics` are removed. Models saved with earlier versions can't be loaded.
 
 ## Documentation
 

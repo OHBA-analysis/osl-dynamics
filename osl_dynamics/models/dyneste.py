@@ -16,7 +16,7 @@ from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
     MVNConfig,
     RNNConfig,
-    add_parameters,
+    document_parameters,
 )
 from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.models.variational_base import (
@@ -27,7 +27,7 @@ from osl_dynamics.models.variational_base import (
 from osl_dynamics.utils.progress import progress
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
     """Settings for DyNeStE.
@@ -137,17 +137,7 @@ class Network(VariationalNetworkBase):
             name="inference_rnn",
         )
         self.obs_model = MVNLayer(
-            config.n_states,
-            config.n_channels,
-            config.learn_means,
-            config.learn_covariances,
-            config.initial_means,
-            config.initial_covariances,
-            config.covariances_epsilon,
-            config.diagonal_covariances,
-            config.means_regularizer,
-            config.covariances_regularizer,
-            name="obs_model",
+            config.n_states, **config.mvn_kwargs(), name="obs_model"
         )
         self.model_rnn = RNNLayer(
             **config.rnn_kwargs("model"), outputs=logits, name="model_rnn"
@@ -238,7 +228,7 @@ class Model(MVNMixin, VariationalModelBase):
             )
         else:
             temperature = lambda epoch: config.initial_gumbel_temperature
-        values["temperature"] = (self.network.gumbel_temperature, temperature)
+        values["gumbel_temperature"] = (self.network.gumbel_temperature, temperature)
         return values
 
     def sample_alpha(

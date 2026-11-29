@@ -159,7 +159,7 @@ class MarkovNetworkBase(NetworkBase):
     def regularization(self) -> tf.Tensor:
         return self.obs_model.regularization()
 
-    def update_states(self, outputs: dict, finite: tf.Tensor) -> None:
+    def update_non_trainable_weights(self, outputs: dict, finite: tf.Tensor) -> None:
         if self.markov_chain.trainable:
             self.markov_chain.update(
                 outputs["gamma"], outputs["xi"], self.ema_decay, finite
@@ -177,7 +177,7 @@ class MarkovModelBase(InitializationMixin, ModelBase):
     ) -> Dict[str, Tuple[tf.Variable, Callable]]:
         config = self.config
         values = super()._schedules(epochs, learning_rate, learning_rate_decay)
-        values["rho"] = (
+        values["ema_decay"] = (
             self.network.ema_decay,
             lambda epoch: schedules.ema_decay(
                 epoch,

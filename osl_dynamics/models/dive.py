@@ -13,7 +13,7 @@ from osl_dynamics.inference.layers import SessionMVNLayer
 from osl_dynamics.models import dynemo
 from osl_dynamics.models.configs import (
     SessionConfig,
-    add_parameters,
+    document_parameters,
 )
 from osl_dynamics.models.observation import SessionMVNMixin
 from osl_dynamics.models.variational_base import (
@@ -21,7 +21,7 @@ from osl_dynamics.models.variational_base import (
 )
 
 
-@add_parameters
+@document_parameters
 @dataclass
 class Config(dynemo.Config, SessionConfig):
     """Settings for DIVE.
@@ -57,29 +57,12 @@ class Network(dynemo.Network):
     config : osl_dynamics.models.dive.Config
     """
 
+    session_inputs = True
+
     def make_obs_model(self, config: Config) -> SessionMVNLayer:
         return SessionMVNLayer(
-            config.n_modes,
-            config.n_channels,
-            config.session_labels,
-            config.embeddings_dim,
-            config.spatial_embeddings_dim,
-            config.unit_norm_embeddings,
-            config.learn_means,
-            config.learn_covariances,
-            config.initial_means,
-            config.initial_covariances,
-            config.covariances_epsilon,
-            config.means_regularizer,
-            config.covariances_regularizer,
-            config.deviation_kwargs(),
-            name="obs_model",
+            config.n_modes, **config.session_mvn_kwargs(), name="obs_model"
         )
-
-    def example_inputs(self) -> dict:
-        inputs = super().example_inputs()
-        inputs["session_id"] = tf.zeros((1, self.input_sequence_length), dtype=tf.int32)
-        return inputs
 
     def mixture_log_likelihood(
         self, inputs: dict, alpha: tf.Tensor, training: bool

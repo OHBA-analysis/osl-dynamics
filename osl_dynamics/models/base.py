@@ -36,7 +36,13 @@ from osl_dynamics.utils.progress import progress
 _logger = logging.getLogger("osl-dynamics")
 
 # Arguments of fit that train does not pass to the initialization
-_FIT_ONLY_KWARGS = ("epochs", "save_best_after", "checkpoint_freq", "save_filepath")
+_FIT_ONLY_KWARGS = (
+    "epochs",
+    "save_best_after",
+    "best_filepath",
+    "checkpoint_freq",
+    "checkpoint_dir",
+)
 
 
 @dataclass
@@ -211,6 +217,9 @@ class NetworkBase(tf.keras.Model):
     loss_names = ("ll_loss",)
     jit_compile_setting = "auto"
 
+    # Do the inputs contain a session_id?
+    session_inputs = False
+
     def __init__(self, config: ConfigBase) -> None:
         super().__init__(name=config.model_name)
         self.config = config
@@ -245,8 +254,11 @@ class NetworkBase(tf.keras.Model):
 
     def example_inputs(self) -> dict:
         """Inputs for a batch with one sequence of zeros."""
-        shape = (1, self.input_sequence_length, self.config.n_channels)
-        return {"data": tf.zeros(shape)}
+        shape = (1, self.input_sequence_length)
+        inputs = {"data": tf.zeros(shape + (self.config.n_channels,))}
+        if self.session_inputs:
+            inputs["session_id"] = tf.zeros(shape, dtype=tf.int32)
+        return inputs
 
     def build_network(self) -> None:
         """Create all weights by calling the network on example inputs."""
@@ -262,7 +274,7 @@ class NetworkBase(tf.keras.Model):
             return kl_loss * self.kl_factor
         return kl_loss
 
-    def update_states(self, outputs: dict, finite: tf.Tensor) -> None:
+    def update_non_trainable_weights(self, outputs: dict, finite: tf.Tensor) -> None:
         """Update weights that are not trained with gradients.
 
         Called after the gradient update in each training step.
@@ -322,7 +334,7 @@ class NetworkBase(tf.keras.Model):
 
         context.merge_call(apply, args=(finite, gradients))
         self.n_skipped_steps.assign_add(tf.cast(~finite, tf.int64))
-        self.update_states(outputs, finite)
+        self.update_non_trainable_weights(outputs, finite)
 
         # Losses for the epoch, leaving out a skipped step
         weight = tf.cast(finite, tf.float32)
@@ -379,47 +391,6 @@ class NetworkBase(tf.keras.Model):
             for name, value in vars(self).items()
             if isinstance(value, tf.keras.layers.Layer) and not name.startswith("_")
         }
-
-
-def kl_annealing_schedule(
-    network: NetworkBase,
-    config: ConfigBase,
-    kl_annealing: Optional[bool],
-    n_kl_annealing_epochs: Optional[int],
-) -> Tuple[Tuple[tf.Variable, Callable], int]:
-    """Schedule for the KL annealing factor.
-
-    Parameters
-    ----------
-    network : NetworkBase
-        Network with a :code:`kl_factor`.
-    config : ConfigBase
-        Settings with the KL annealing parameters.
-    kl_annealing : bool
-        Should we anneal? Defaults to :code:`config.kl_annealing`.
-    n_kl_annealing_epochs : int
-        Number of annealing epochs. Defaults to
-        :code:`config.n_kl_annealing_epochs`.
-
-    Returns
-    -------
-    schedule : tuple
-        :code:`(network.kl_factor, function of the epoch)`.
-    n_epochs : int
-        Number of annealing epochs (0 without annealing).
-    """
-    if kl_annealing is None:
-        kl_annealing = config.kl_annealing
-    if not kl_annealing:
-        return (network.kl_factor, lambda epoch: 1.0), 0
-    n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
-
-    def factor(epoch):
-        return schedules.kl_annealing_factor(
-            epoch, config.kl_annealing_curve, config.kl_annealing_sharpness, n_epochs
-        )
-
-    return (network.kl_factor, factor), n_epochs
 
 
 def _edge_effects_step_size(sequence_length: int) -> int:
@@ -557,18 +528,52 @@ class ModelBase:
         learning_rate_decay: Optional[float],
     ) -> Dict[str, Tuple[tf.Variable, Callable]]:
         """Values to set at the start of each epoch in :code:`fit`."""
+        return {
+            "learning_rate": self._learning_rate_schedule(
+                learning_rate, learning_rate_decay
+            )
+        }
+
+    def _learning_rate_schedule(
+        self,
+        learning_rate: Optional[float],
+        learning_rate_decay: Optional[float],
+        start: int = 0,
+    ) -> Tuple[tf.Variable, Callable]:
+        """Schedule for the learning rate, which decays from epoch
+        :code:`start`. The arguments default to the config."""
         initial = learning_rate or self.config.learning_rate
         decay = (
             self.config.learning_rate_decay
             if learning_rate_decay is None
             else learning_rate_decay
         )
-        return {
-            "learning_rate": (
-                self.network.optimizer.learning_rate,
-                lambda epoch: schedules.learning_rate(epoch, initial, decay),
+        return (
+            self.network.optimizer.learning_rate,
+            lambda epoch: schedules.learning_rate(epoch, initial, decay, start),
+        )
+
+    def _kl_factor_schedule(
+        self, kl_annealing: Optional[bool], n_kl_annealing_epochs: Optional[int]
+    ) -> Tuple[Tuple[tf.Variable, Callable], int]:
+        """Schedule for the KL annealing factor and the number of annealing
+        epochs (0 without annealing). The arguments default to the config."""
+        config = self.config
+        if kl_annealing is None:
+            kl_annealing = config.kl_annealing
+        if not kl_annealing:
+            return (self.network.kl_factor, lambda epoch: 1.0), 0
+        n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
+
+        def factor(epoch):
+            return schedules.kl_annealing_factor(
+                epoch,
+                config.kl_annealing_curve,
+                config.kl_annealing_sharpness,
+                n_epochs,
             )
-        }
+
+        return (self.network.kl_factor, factor), n_epochs
 
     def fit(
         self,
@@ -579,8 +584,9 @@ class ModelBase:
         callbacks: Optional[list] = None,
         verbose: int = 1,
         save_best_after: Optional[int] = None,
+        best_filepath: Optional[str] = None,
         checkpoint_freq: Optional[int] = None,
-        save_filepath: Optional[str] = None,
+        checkpoint_dir: Optional[str] = None,
         **schedule_kwargs,
     ) -> dict:
         """Train the model.
@@ -604,13 +610,16 @@ class ModelBase:
         save_best_after : int, optional
             Epoch after which we save the model with the lowest loss. The best
             model is loaded at the end of training.
+        best_filepath : str, optional
+            Path to save the best model's weights to (a :code:`.weights.h5`
+            file). Defaults to a file in :code:`/tmp/model_weights`.
         checkpoint_freq : int, optional
             Frequency (in epochs) of checkpoints.
-        save_filepath : str, optional
-            Path to save the best model to (if :code:`save_best_after` is
-            passed) or directory to save the checkpoints to (if
-            :code:`checkpoint_freq` is passed). Can't be passed if both are
-            passed.
+        checkpoint_dir : str, optional
+            Directory to save the config and the checkpoints (in
+            :code:`<checkpoint_dir>/checkpoints`) to. Defaults to
+            :code:`tmp`. Load with
+            :code:`osl_dynamics.models.load(checkpoint_dir, from_checkpoint=True)`.
         **schedule_kwargs : keyword arguments, optional
             Model-specific settings for values that change during training,
             e.g. :code:`kl_annealing`.
@@ -626,15 +635,6 @@ class ModelBase:
 
         if save_best_after is not None and epochs <= save_best_after:
             raise ValueError("save_best_after must be less than epochs.")
-        if (
-            save_best_after is not None
-            and checkpoint_freq is not None
-            and save_filepath is not None
-        ):
-            raise ValueError(
-                "save_filepath can't be passed if both save_best_after and "
-                "checkpoint_freq are passed."
-            )
 
         fit_callbacks = list(callbacks or [])
         fit_callbacks.append(
@@ -648,16 +648,16 @@ class ModelBase:
             fit_callbacks.append(
                 SaveBestCallback(
                     save_best_after=save_best_after,
-                    filepath=save_filepath
+                    filepath=best_filepath
                     or f"/tmp/model_weights/best_{self._identifier}.weights.h5",
                 )
             )
         if checkpoint_freq is not None:
-            checkpoint_dir = save_filepath or "tmp"
+            checkpoint_dir = checkpoint_dir or "tmp"
             self.save_config(checkpoint_dir)
             fit_callbacks.append(
                 CheckpointCallback(
-                    save_freq=checkpoint_freq,
+                    checkpoint_freq=checkpoint_freq,
                     checkpoint_dir=f"{checkpoint_dir}/checkpoints",
                 )
             )
@@ -746,9 +746,10 @@ class ModelBase:
             :code:`method`, :code:`n_init`, :code:`n_epochs` or
             :code:`stay_prob`.
         **kwargs : keyword arguments
-            Keyword arguments for :code:`fit`. All except :code:`epochs`,
-            :code:`save_best_after`, :code:`checkpoint_freq` and
-            :code:`save_filepath` are also passed to :code:`initialization`.
+            Keyword arguments for :code:`fit`. All except :code:`epochs` and
+            the saving options (:code:`save_best_after`, :code:`best_filepath`,
+            :code:`checkpoint_freq` and :code:`checkpoint_dir`) are also
+            passed to :code:`initialization`.
         """
         best_of = best_of or self.config.best_of
         init_kwargs = {
@@ -804,7 +805,7 @@ class ModelBase:
         self,
         training_data,
         freeze: List[str],
-        outputs: Callable,
+        session_result: Callable,
         desc: str,
         **fit_kwargs,
     ) -> list:
@@ -818,7 +819,7 @@ class ModelBase:
             Training data.
         freeze : list of str
             Names of the layers to hold fixed.
-        outputs : callable
+        session_result : callable
             Called with the data for a session after training on it. Returns
             the result for the session.
         desc : str
@@ -854,7 +855,7 @@ class ModelBase:
                 self.reset_optimizer()
                 with session(i) as data:
                     self.fit(data, verbose=0, **fit_kwargs)
-                    results.append(outputs(data))
+                    results.append(session_result(data))
                 self.set_weights(weights)
         self.reset_optimizer()
         return results

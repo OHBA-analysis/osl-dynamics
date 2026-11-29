@@ -197,19 +197,19 @@ class CheckpointCallback(callbacks.Callback):
 
     Parameters
     ----------
-    save_freq : int
+    checkpoint_freq : int
         Frequency (in epochs) at which to save the model.
     checkpoint_dir : str
         Directory to save the checkpoints to.
     """
 
-    def __init__(self, save_freq: int, checkpoint_dir: str) -> None:
+    def __init__(self, checkpoint_freq: int, checkpoint_dir: str) -> None:
         super().__init__()
-        self.save_freq = save_freq
+        self.checkpoint_freq = checkpoint_freq
         self.checkpoint_dir = checkpoint_dir
 
     def on_epoch_end(self, epoch: int, logs: Optional[Dict] = None) -> None:
-        if (epoch + 1) % self.save_freq == 0:
+        if (epoch + 1) % self.checkpoint_freq == 0:
             os.makedirs(self.checkpoint_dir, exist_ok=True)
             self.model.save_weights(
                 f"{self.checkpoint_dir}/ckpt-{epoch + 1}.weights.h5"

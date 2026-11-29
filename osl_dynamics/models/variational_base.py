@@ -6,8 +6,7 @@ from typing import Callable, Dict, Optional, Tuple, Union
 import numpy as np
 import tensorflow as tf
 
-from osl_dynamics.inference import schedules
-from osl_dynamics.models.base import ModelBase, NetworkBase, kl_annealing_schedule
+from osl_dynamics.models.base import ModelBase, NetworkBase
 from osl_dynamics.models.configs import KLAnnealingConfig
 from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.progress import progress
@@ -89,20 +88,12 @@ class VariationalModelBase(InitializationMixin, ModelBase):
         :code:`kl_annealing` and :code:`n_kl_annealing_epochs` override the
         config. The learning rate decays after the KL annealing.
         """
-        config = self.config
-        kl_schedule, start = kl_annealing_schedule(
-            self.network, config, kl_annealing, n_kl_annealing_epochs
-        )
-        initial = learning_rate or config.learning_rate
-        decay = (
-            config.learning_rate_decay
-            if learning_rate_decay is None
-            else learning_rate_decay
+        kl_schedule, start = self._kl_factor_schedule(
+            kl_annealing, n_kl_annealing_epochs
         )
         return {
-            "learning_rate": (
-                self.network.optimizer.learning_rate,
-                lambda epoch: schedules.learning_rate(epoch, initial, decay, start),
+            "learning_rate": self._learning_rate_schedule(
+                learning_rate, learning_rate_decay, start
             ),
             "kl_factor": kl_schedule,
         }
