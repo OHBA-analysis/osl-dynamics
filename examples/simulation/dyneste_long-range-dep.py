@@ -1,4 +1,4 @@
-"""Example script for demonstrating DyNeStE's ability to learn long-range dependependcies.
+"""Example script for demonstrating DyNeStE's ability to learn long-range dependencies.
 
 - An HSMM is simulated.
 - The output of this script will vary slightly due to random sampling.
@@ -122,7 +122,7 @@ plotting.plot_matrices(sim_cov, filename="figures/sim_cov.png")
 plotting.plot_matrices(inf_cov, filename="figures/inf_cov.png")
 
 # Sample from model RNN
-sam_alp = model.sample_alpha(25600)
+sam_alp = model.sample_alpha(5000)
 sam_stc = modes.argmax_time_courses(sam_alp)
 
 plotting.plot_state_lifetimes(

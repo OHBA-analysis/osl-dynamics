@@ -1,7 +1,7 @@
 """Example script for running HMM-Poisson inference on simulated HMM-Poisson data.
 
 This script should take less than a couple minutes to run and
-currently the  dice coefficient is ~0.99.
+currently the dice coefficient is ~0.99.
 """
 
 import os

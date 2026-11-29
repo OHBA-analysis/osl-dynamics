@@ -8,7 +8,7 @@ from sklearn.svm import SVC
 from sklearn.multiclass import OneVsOneClassifier
 from sklearn.model_selection import KFold
 
-from osl_dynamics import simulation, data, inference
+from osl_dynamics import simulation, data
 from osl_dynamics.analysis import fisher_kernel
 from osl_dynamics.models.hmm import Config, Model
 from osl_dynamics.utils import plotting
