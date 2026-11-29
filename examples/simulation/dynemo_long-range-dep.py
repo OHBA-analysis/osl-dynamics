@@ -1,4 +1,4 @@
-"""Example script for demonstrating DyNeMo's ability to learn long-range dependependcies.
+"""Example script for demonstrating DyNeMo's ability to learn long-range dependencies.
 
 - An HSMM is simulated.
 - The output of this script will vary slightly due to random sampling.
@@ -81,7 +81,7 @@ history = model.fit(
     training_dataset,
     epochs=config.n_epochs,
     save_best_after=config.n_kl_annealing_epochs,
-    save_filepath="model/model_weights.weights.h5",
+    best_filepath="model/model_weights.weights.h5",
     callbacks=[dice_callback],
 )
 

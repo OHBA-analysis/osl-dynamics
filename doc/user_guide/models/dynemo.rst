@@ -24,7 +24,7 @@ DyNeMo has been used to study resting-state [2] and task [6] MEG data. It can fi
    * - Tutorials
      - :doc:`DyNeMo Training </tutorials_build/3-3_dynemo_training>`, :doc:`Selecting a Run </tutorials_build/3-4_dynemo_selecting_a_run>`, :doc:`Getting the Inferred Parameters </tutorials_build/3-5_hmm_dynemo_get_inf_params>`, :doc:`DyNeMo post-hoc analysis </tutorial_sections/dynemo_post_hoc>`
    * - Examples
-     - `Simulation <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_hmm-mvn.py>`_, `Soft mixing <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_soft-mixing.py>`_, `Long-range dependencies <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_long-range-dep1.py>`_, `MEG (TDE-DyNeMo, rest) <https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples/meg_analysis/tde-dynemo_rest>`_
+     - `Simulation <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_hmm-mvn.py>`_, `Soft mixing <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_soft-mixing.py>`_, `Long-range dependencies <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_long-range-dep.py>`_, `MEG (TDE-DyNeMo, rest) <https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples/meg_analysis/tde-dynemo_rest>`_
 
 Generative Model
 ----------------
@@ -92,6 +92,8 @@ The inference RNN, model RNN and observation model are trained together by minim
     \mathcal{F} = -\sum_t \mathbb{E}_{q(\theta_t)} \left[ \log p(x_t | \theta_t) \right] + \sum_t \mathrm{KL} \left[ q(\theta_t | x_{1:L}) \,\|\, p(\theta_t | \theta_{1:t-1}) \right],
 
 where the first term is the negative log-likelihood of the data and the second is the Kullback-Leibler (KL) divergence between the posterior and the prior from the model RNN. The expectation is estimated with samples of the logits from the posterior, using the reparameterization trick [3] so that the gradients can pass through the sampling. The parameters take gradient steps (with the Adam optimizer) on batches of sequences. A derivation of the cost function is :download:`here <images/dynemo-cost-function.pdf>`.
+
+Both RNNs only see one sequence at a time, so DyNeMo can't learn temporal dependencies longer than ``sequence_length``.
 
 .. figure:: images/dynemo-training.svg
     :class: no-scaled-link
