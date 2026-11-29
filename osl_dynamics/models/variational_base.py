@@ -6,6 +6,7 @@ from typing import Callable, Dict, Optional, Tuple, Union
 import numpy as np
 import tensorflow as tf
 
+from osl_dynamics.data import TrainingData
 from osl_dynamics.models.base import ModelBase, NetworkBase
 from osl_dynamics.models.configs import KLAnnealingConfig
 from osl_dynamics.utils.progress import progress
@@ -97,7 +98,7 @@ class VariationalModelBase(ModelBase):
             "kl_factor": kl_schedule,
         }
 
-    def _restore_initialization(self, weights: list, setup) -> None:
+    def _restore_initialization(self, weights: list, setup: Optional[Callable]) -> None:
         self.reset_optimizer()
         if setup is not None:
             setup()
@@ -105,7 +106,7 @@ class VariationalModelBase(ModelBase):
 
     def get_theta(
         self,
-        dataset,
+        dataset: TrainingData,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
@@ -134,15 +135,15 @@ class VariationalModelBase(ModelBase):
             dataset,
             ("theta",),
             "Inferring theta",
-            concatenate,
-            remove_edge_effects,
-            verbose,
+            concatenate=concatenate,
+            remove_edge_effects=remove_edge_effects,
+            verbose=verbose,
         )
         return outputs["theta"]
 
     def get_alpha(
         self,
-        dataset,
+        dataset: TrainingData,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
@@ -171,13 +172,13 @@ class VariationalModelBase(ModelBase):
             dataset,
             ("alpha",),
             "Inferring alpha",
-            concatenate,
-            remove_edge_effects,
-            verbose,
+            concatenate=concatenate,
+            remove_edge_effects=remove_edge_effects,
+            verbose=verbose,
         )
         return outputs["alpha"]
 
-    def losses(self, dataset, verbose: int = 1) -> Tuple[float, float]:
+    def losses(self, dataset: TrainingData, verbose: int = 1) -> Tuple[float, float]:
         """Log-likelihood and KL losses, averaged over sequences.
 
         :code:`theta` is the posterior mean (no sampling).
@@ -211,7 +212,7 @@ class VariationalModelBase(ModelBase):
         )
 
     def free_energy(
-        self, dataset, concatenate: bool = True, verbose: int = 1
+        self, dataset: TrainingData, concatenate: bool = True, verbose: int = 1
     ) -> Union[float, np.ndarray]:
         """Variational free energy.
 

@@ -10,6 +10,7 @@ from typing import Callable, Tuple, Union
 import numpy as np
 import tensorflow as tf
 
+from osl_dynamics.data import TrainingData
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import ops, regularizers
 from osl_dynamics.inference.layers import MultiDynamicMVNLayer, RNNLayer
@@ -167,18 +168,18 @@ class Network(VariationalNetworkBase):
             n_modes,
             n_correlation_modes,
             config.n_channels,
-            config.learn_means,
-            config.learn_standard_deviations,
-            config.learn_correlations,
-            config.initial_means,
-            config.initial_standard_deviations,
-            config.initial_correlations,
-            config.standard_deviations_epsilon,
-            config.correlations_epsilon,
-            config.means_regularizer,
-            config.standard_deviations_regularizer,
-            config.correlations_regularizer,
-            config.pca_components,
+            learn_means=config.learn_means,
+            learn_standard_deviations=config.learn_standard_deviations,
+            learn_correlations=config.learn_correlations,
+            initial_means=config.initial_means,
+            initial_standard_deviations=config.initial_standard_deviations,
+            initial_correlations=config.initial_correlations,
+            standard_deviations_epsilon=config.standard_deviations_epsilon,
+            correlations_epsilon=config.correlations_epsilon,
+            means_regularizer=config.means_regularizer,
+            standard_deviations_regularizer=config.standard_deviations_regularizer,
+            correlations_regularizer=config.correlations_regularizer,
+            pca_components=config.pca_components,
             name="obs_model",
         )
         self.model_rnn = RNNLayer(
@@ -223,8 +224,8 @@ class Network(VariationalNetworkBase):
                 posterior[f"{name}_sigma"],
                 prior[f"{name}_mu"],
                 prior[f"{name}_sigma"],
-                epsilon,
-                config.loss_reduction,
+                epsilon=epsilon,
+                reduction=config.loss_reduction,
             )
 
         return {
@@ -250,7 +251,7 @@ class Model(VariationalModelBase):
 
     def get_theta(
         self,
-        dataset,
+        dataset: TrainingData,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
@@ -281,15 +282,15 @@ class Model(VariationalModelBase):
             dataset,
             ("power_theta", "fc_theta"),
             "Inferring theta",
-            concatenate,
-            remove_edge_effects,
-            verbose,
+            concatenate=concatenate,
+            remove_edge_effects=remove_edge_effects,
+            verbose=verbose,
         )
         return outputs["power_theta"], outputs["fc_theta"]
 
     def get_alpha(
         self,
-        dataset,
+        dataset: TrainingData,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
@@ -320,9 +321,9 @@ class Model(VariationalModelBase):
             dataset,
             ("alpha", "beta"),
             "Inferring alpha",
-            concatenate,
-            remove_edge_effects,
-            verbose,
+            concatenate=concatenate,
+            remove_edge_effects=remove_edge_effects,
+            verbose=verbose,
         )
         return outputs["alpha"], outputs["beta"]
 
@@ -406,7 +407,7 @@ class Model(VariationalModelBase):
         self.set_standard_deviations(parameters[1], update_initializer)
         self.set_correlations(parameters[2], update_initializer)
 
-    def set_regularizers(self, training_data) -> None:
+    def set_regularizers(self, training_data: TrainingData) -> None:
         """Set regularizers for the observation model from the data.
 
         A multivariate normal prior is applied to the means with :code:`mu=0`,

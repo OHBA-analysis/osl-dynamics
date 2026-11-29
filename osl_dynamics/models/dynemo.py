@@ -9,6 +9,7 @@ from typing import List, Optional, Tuple
 import numpy as np
 import tensorflow as tf
 
+from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import MixtureMVNLayer, ParameterLayer, RNNLayer
 from osl_dynamics.models.base import ConfigBase
@@ -132,8 +133,8 @@ class Network(VariationalNetworkBase):
             posterior["sigma"],
             prior["mu"],
             prior["sigma"],
-            config.theta_std_epsilon,
-            config.loss_reduction,
+            epsilon=config.theta_std_epsilon,
+            reduction=config.loss_reduction,
         )
 
         return {
@@ -226,7 +227,7 @@ class Model(MVNMixin, VariationalModelBase):
 
     def fine_tuning(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         learning_rate: Optional[float] = None,
     ) -> Tuple[List[np.ndarray], np.ndarray, np.ndarray]:
@@ -274,7 +275,7 @@ class Model(MVNMixin, VariationalModelBase):
 
     def dual_estimation(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         learning_rate: Optional[float] = None,
     ) -> Tuple[np.ndarray, np.ndarray]:

@@ -370,6 +370,7 @@ def normal_kl_divergence(
     inference_sigma: tf.Tensor,
     model_mu: tf.Tensor,
     model_sigma: tf.Tensor,
+    *,
     epsilon: float,
     reduction: str,
 ) -> tf.Tensor:

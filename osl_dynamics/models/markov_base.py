@@ -6,6 +6,7 @@ from typing import Callable, Dict, Optional, Tuple, Union
 import numpy as np
 import tensorflow as tf
 
+from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MarkovChainLayer
 from osl_dynamics.models.base import ModelBase, NetworkBase
@@ -98,16 +99,16 @@ class MarkovNetworkBase(NetworkBase):
         Settings for the model.
     """
 
-    def __init__(self, config) -> None:
+    def __init__(self, config: MarkovConfig) -> None:
         super().__init__(config)
         self.markov_chain = MarkovChainLayer(
             config.n_states,
-            config.initial_trans_prob,
-            config.trans_prob_prior,
-            config.initial_state_probs,
-            config.learn_trans_prob,
-            config.learn_initial_state_probs,
-            config.baum_welch_implementation,
+            initial_trans_prob=config.initial_trans_prob,
+            trans_prob_prior=config.trans_prob_prior,
+            initial_state_probs=config.initial_state_probs,
+            learn_trans_prob=config.learn_trans_prob,
+            learn_initial_state_probs=config.learn_initial_state_probs,
+            implementation=config.baum_welch_implementation,
             name="markov_chain",
         )
         self.ema_decay = self.add_weight(
@@ -189,7 +190,7 @@ class MarkovModelBase(ModelBase):
 
     def get_gamma(
         self,
-        dataset,
+        dataset: TrainingData,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
@@ -219,9 +220,9 @@ class MarkovModelBase(ModelBase):
             dataset,
             ("gamma",),
             "Inferring gamma",
-            concatenate,
-            remove_edge_effects,
-            verbose,
+            concatenate=concatenate,
+            remove_edge_effects=remove_edge_effects,
+            verbose=verbose,
         )
         return outputs["gamma"]
 
@@ -243,7 +244,7 @@ class MarkovModelBase(ModelBase):
         return self.network.log_likelihood(inputs).numpy()
 
     def get_viterbi_path(
-        self, dataset, concatenate: bool = False
+        self, dataset: TrainingData, concatenate: bool = False
     ) -> Union[list, np.ndarray]:
         """Most likely state sequence with the Viterbi algorithm.
 
@@ -326,7 +327,7 @@ class MarkovModelBase(ModelBase):
         return np.argmax(self.sample_state_time_course(n_samples), axis=1)
 
     def free_energy(
-        self, dataset, concatenate: bool = True
+        self, dataset: TrainingData, concatenate: bool = True
     ) -> Union[float, np.ndarray]:
         r"""Variational free energy.
 
@@ -382,7 +383,7 @@ class MarkovModelBase(ModelBase):
             ]
         )
 
-    def evidence(self, dataset) -> float:
+    def evidence(self, dataset: TrainingData) -> float:
         """Model evidence, :math:`\\log p(x)`, averaged over sequences.
 
         Parameters

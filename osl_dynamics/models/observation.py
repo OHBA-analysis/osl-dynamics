@@ -7,6 +7,7 @@ import numpy as np
 import tensorflow as tf
 import tensorflow_probability as tfp
 
+from osl_dynamics.data import TrainingData
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import regularizers
 
@@ -114,7 +115,7 @@ class MVNMixin:
             covariances[:, j, i] = features
             self.set_covariances(covariances, update_initializer=True)
 
-    def set_regularizers(self, training_data) -> None:
+    def set_regularizers(self, training_data: TrainingData) -> None:
         """Set regularizers for the means and covariances from the data.
 
         A multivariate normal prior is applied to the means with :code:`mu=0`,
@@ -225,7 +226,7 @@ class SessionMVNMixin(MVNMixin):
             )
         self.reset()
 
-    def set_deviation_parameters(self, training_data) -> None:
+    def set_deviation_parameters(self, training_data: TrainingData) -> None:
         """Set the initial deviation magnitudes from the data and reset the model.
 
         The gamma distribution of the magnitude of each session is matched to

@@ -18,6 +18,7 @@ from typing import List, Optional, Tuple, Union
 import numpy as np
 
 from osl_dynamics.analysis.post_hoc import hmm_dual_estimation
+from osl_dynamics.data import TrainingData
 from osl_dynamics.inference.layers import MVNLayer
 from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import MVNConfig, document_parameters
@@ -89,7 +90,7 @@ class Model(MVNMixin, MarkovModelBase):
 
     def dual_estimation(
         self,
-        training_data,
+        training_data: TrainingData,
         gamma: Optional[Union[List[np.ndarray], np.ndarray]] = None,
         concatenate: bool = False,
         n_jobs: int = 1,
@@ -161,7 +162,7 @@ class Model(MVNMixin, MarkovModelBase):
 
     def fine_tuning(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         learning_rate: Optional[float] = None,
     ) -> Tuple[List[np.ndarray], np.ndarray, np.ndarray]:

@@ -220,11 +220,11 @@ class Model(MVNMixin, VariationalModelBase):
         if gumbel_annealing:
             temperature = lambda epoch: schedules.gumbel_temperature(
                 epoch,
-                config.gumbel_annealing_curve,
-                config.initial_gumbel_temperature,
-                config.final_gumbel_temperature,
-                config.gumbel_annealing_slope,
-                config.n_gumbel_annealing_epochs,
+                curve=config.gumbel_annealing_curve,
+                initial_temperature=config.initial_gumbel_temperature,
+                final_temperature=config.final_gumbel_temperature,
+                slope=config.gumbel_annealing_slope,
+                n_epochs=config.n_gumbel_annealing_epochs,
             )
         else:
             temperature = lambda epoch: config.initial_gumbel_temperature

@@ -69,8 +69,8 @@ class Network(MarkovNetworkBase):
         self.obs_model = PoissonLayer(
             config.n_states,
             config.n_channels,
-            config.learn_log_rates,
-            config.initial_log_rates,
+            learn_log_rates=config.learn_log_rates,
+            initial_log_rates=config.initial_log_rates,
             name="obs_model",
         )
 

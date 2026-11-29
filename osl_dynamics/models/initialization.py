@@ -27,7 +27,10 @@ from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
 import tensorflow as tf
+from scipy.optimize import nnls
+from scipy.sparse.linalg import LinearOperator, svds
 
+from osl_dynamics.data import TrainingData
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference.callbacks import ProgressBarCallback
 from osl_dynamics.simulation import HMM
@@ -59,10 +62,9 @@ class InitializationMixin:
     # covariances, which can be set with set_covariances?
     _supports_nfindr_initialization = False
 
-    # ------------------------------------------------------------------
     # Hooks
 
-    def _restore_initialization(self, weights: list, setup) -> None:
+    def _restore_initialization(self, weights: list, setup: Optional[Callable]) -> None:
         """Load the weights of the best candidate.
 
         The candidate's setup is run again so a later :code:`reset()`
@@ -129,7 +131,6 @@ class InitializationMixin:
         """
         raise NotImplementedError
 
-    # ------------------------------------------------------------------
     # Multi-start loop
 
     def _check_supported(self, supported: bool, method: str) -> None:
@@ -153,7 +154,7 @@ class InitializationMixin:
         )
 
     def _initialization_dataset(
-        self, training_data, take: Optional[float]
+        self, training_data: TrainingData, take: Optional[float]
     ) -> tf.data.Dataset:
         """Shuffled training dataset, with a random fraction of the batches
         if :code:`take < 1`."""
@@ -232,7 +233,6 @@ class InitializationMixin:
 
         return best_history
 
-    # ------------------------------------------------------------------
     # Public methods
 
     def initialization(
@@ -270,7 +270,7 @@ class InitializationMixin:
 
     def random_subset_initialization(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         n_init: Optional[int] = None,
         take: Optional[float] = None,
@@ -315,7 +315,7 @@ class InitializationMixin:
 
     def random_state_time_course_initialization(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         n_init: Optional[int] = None,
         take: Optional[float] = None,
@@ -412,7 +412,7 @@ class InitializationMixin:
         self._set_parameters_from_features(features)
 
     def _state_time_course_features(
-        self, dataset, stay_prob: float, n_batches: Optional[int]
+        self, dataset: tf.data.Dataset, stay_prob: float, n_batches: Optional[int]
     ) -> np.ndarray:
         """Features of the data a sampled state time course assigns to
         each state.
@@ -457,7 +457,7 @@ class InitializationMixin:
 
     def nfindr_initialization(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         n_init: Optional[int] = None,
         take: Optional[float] = None,
@@ -563,7 +563,7 @@ class InitializationMixin:
 
     def single_subject_initialization(
         self,
-        training_data,
+        training_data: TrainingData,
         n_epochs: Optional[int] = None,
         n_init: Optional[int] = None,
         **kwargs,
@@ -668,9 +668,6 @@ def nfindr_covariances(
     M. E. Winter, "N-FINDR: an algorithm for fast autonomous spectral
     end-member determination in hyperspectral data", Proc. SPIE 3753 (1999).
     """
-    from scipy.optimize import nnls
-    from scipy.sparse.linalg import LinearOperator, svds
-
     if isinstance(time_series, np.ndarray) and time_series.ndim == 2:
         time_series = [time_series]
     n_channels = time_series[0].shape[-1]

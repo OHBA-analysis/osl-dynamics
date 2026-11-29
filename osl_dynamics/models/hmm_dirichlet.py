@@ -6,10 +6,12 @@ windows in each sequence. The log-likelihood of a state for a window is the
 mean log-density of the samples in the window.
 """
 
-import os
 from dataclasses import dataclass
+from typing import List
 
 import numpy as np
+from scipy.optimize import minimize
+from scipy.special import digamma, gammaln
 
 from osl_dynamics.inference.layers import DirichletLayer
 from osl_dynamics.models.base import ConfigBase
@@ -60,57 +62,28 @@ class Config(ConfigBase, MarkovConfig):
     init_take: float = 1.0
 
     def __post_init__(self) -> None:
-        if self.model_name != "HMM-Dirichlet":
-            raise ValueError("model_name must be HMM-Dirichlet.")
-        for key in ["window_size", "sequence_length", "n_channels", "n_states"]:
-            value = getattr(self, key)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, np.integer))
-                or value < 1
-            ):
-                raise ValueError(f"{key} must be a positive integer.")
-        if self.n_states < 2 or self.n_channels < 2 or self.sequence_length < 2:
+        self.validate_dimension_parameters()
+        self.validate_dirichlet_parameters()
+        self.validate_markov_parameters()
+        self.validate_training_parameters()
+
+    def validate_dirichlet_parameters(self) -> None:
+        if not isinstance(self.window_size, (int, np.integer)) or self.window_size < 1:
+            raise ValueError("window_size must be a positive integer.")
+
+        if (
+            self.n_states is None
+            or min(self.n_states, self.n_channels, self.sequence_length) < 2
+        ):
             raise ValueError(
-                "At least two states, channels and windows per sequence are required."
+                "n_states, n_channels and sequence_length must be two or greater."
             )
-        if not isinstance(self.learn_concentration, (bool, np.bool_)):
-            raise ValueError("learn_concentration must be boolean.")
+
         if (
             not np.isfinite(self.concentration_epsilon)
             or self.concentration_epsilon <= 0
         ):
             raise ValueError("concentration_epsilon must be finite and positive.")
-        if isinstance(self.initial_concentration, (str, os.PathLike)):
-            self.initial_concentration = np.load(self.initial_concentration)
-        if self.initial_concentration is not None:
-            self.initial_concentration = np.asarray(
-                self.initial_concentration, dtype=np.float32
-            )
-            if self.initial_concentration.shape != (self.n_states, self.n_channels):
-                raise ValueError(
-                    "initial_concentration must have shape (n_states, n_channels)."
-                )
-            if not np.isfinite(self.initial_concentration).all() or np.any(
-                self.initial_concentration <= self.concentration_epsilon
-            ):
-                raise ValueError(
-                    "initial_concentration must be finite and exceed epsilon."
-                )
-        self.validate_markov_parameters()
-        self.validate_dimension_parameters()
-        self.validate_training_parameters()
-        for name, shape in [
-            ("initial_trans_prob", (self.n_states, self.n_states)),
-            ("initial_state_probs", (self.n_states,)),
-        ]:
-            value = getattr(self, name)
-            if value is not None and (
-                value.shape != shape
-                or not np.isfinite(value).all()
-                or np.any(value < 0)
-            ):
-                raise ValueError(f"Invalid {name}.")
 
 
 class Network(MarkovNetworkBase):
@@ -126,10 +99,10 @@ class Network(MarkovNetworkBase):
         self.obs_model = DirichletLayer(
             config.n_states,
             config.n_channels,
-            config.window_size,
-            config.learn_concentration,
-            config.initial_concentration,
-            config.concentration_epsilon,
+            window_size=config.window_size,
+            learn_concentration=config.learn_concentration,
+            initial_concentration=config.initial_concentration,
+            concentration_epsilon=config.concentration_epsilon,
             name="obs_model",
         )
 
@@ -201,13 +174,13 @@ class Model(MarkovModelBase):
             + int(c.learn_initial_state_probs) * (c.n_states - 1)
         )
 
-    def _sample_labels(self, n_samples, stay_prob):
+    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
         """Sample a state for each window and repeat it for its samples."""
         n_windows = n_samples // self.config.window_size
         states = super()._sample_labels(n_windows, stay_prob)
         return np.repeat(states, self.config.window_size)
 
-    def _window_features(self, windows):
+    def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
         """Per-channel mean, mean square and mean log of the composition."""
         c = self.config
         features = []
@@ -222,12 +195,9 @@ class Model(MarkovModelBase):
             )
         return np.stack(features)
 
-    def _set_parameters_from_features(self, features):
+    def _set_parameters_from_features(self, features: np.ndarray) -> None:
         """Maximum likelihood concentrations from the mean, variance and
         mean log of each state."""
-        from scipy.optimize import minimize
-        from scipy.special import digamma, gammaln
-
         c = self.config
         mean, square, log_mean = np.split(features, 3, axis=1)
         var = np.maximum(square - mean**2, 1e-10)

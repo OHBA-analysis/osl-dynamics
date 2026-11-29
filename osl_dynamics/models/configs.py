@@ -5,6 +5,8 @@ from typing import Callable, Literal
 
 import numpy as np
 
+from osl_dynamics.data import SessionLabels
+
 
 def document_parameters(cls: type) -> type:
     """Class decorator that adds the parameters of the base classes to the
@@ -219,8 +221,6 @@ class SessionConfig:
     session_labels: list = None
 
     def validate_session_parameters(self) -> None:
-        from osl_dynamics.data import SessionLabels
-
         if (
             self.n_sessions is None
             or self.embeddings_dim is None

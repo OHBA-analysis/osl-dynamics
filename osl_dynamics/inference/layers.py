@@ -1,5 +1,6 @@
 """Keras layers used to build the models."""
 
+import os
 import sys
 from typing import Callable, Optional, Tuple, Union
 
@@ -16,7 +17,7 @@ tfb = tfp.bijectors
 
 def _load(value: Union[np.ndarray, str]) -> np.ndarray:
     """Load a .npy file if a path is passed."""
-    if isinstance(value, (str, bytes)):
+    if isinstance(value, (str, bytes, os.PathLike)):
         value = np.load(value)
     return np.asarray(value, dtype=np.float32)
 
@@ -52,6 +53,7 @@ class ParameterLayer(layers.Layer):
         self,
         shape: tuple,
         initializer: Optional[Callable] = None,
+        *,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         learn: bool = True,
         regularizer: Optional[Callable] = None,
@@ -146,14 +148,14 @@ class VectorsLayer(ParameterLayer):
 
     Parameters
     ----------
-    n : int
+    n_vectors : int
         Number of vectors.
-    m : int
+    n_elements : int
         Number of elements in each vector.
     learn : bool
         Should the vectors be trainable?
     initial_value : np.ndarray or str, optional
-        Initial value. Shape must be (n, m). Defaults to random values
+        Initial value. Shape must be (n_vectors, n_elements). Defaults to random values
         if :code:`learn=True` and zeros otherwise.
     regularizer : callable, optional
         Regularizer.
@@ -161,22 +163,30 @@ class VectorsLayer(ParameterLayer):
 
     def __init__(
         self,
-        n: int,
-        m: int,
+        n_vectors: int,
+        n_elements: int,
+        *,
         learn: bool,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         regularizer: Optional[Callable] = None,
         **kwargs,
     ) -> None:
-        self.value_shape = (n, m)
+        self.value_shape = (n_vectors, n_elements)
 
         def initializer():
             if learn:
-                return initializers.TruncatedNormal(mean=0, stddev=0.02)((n, m))
-            return tf.zeros((n, m))
+                return initializers.TruncatedNormal(mean=0, stddev=0.02)(
+                    (n_vectors, n_elements)
+                )
+            return tf.zeros((n_vectors, n_elements))
 
         super().__init__(
-            (n, m), initializer, initial_value, learn, regularizer, **kwargs
+            (n_vectors, n_elements),
+            initializer,
+            initial_value=initial_value,
+            learn=learn,
+            regularizer=regularizer,
+            **kwargs,
         )
 
 
@@ -187,14 +197,14 @@ class CovarianceMatricesLayer(ParameterLayer):
 
     Parameters
     ----------
-    n : int
+    n_matrices : int
         Number of matrices.
-    m : int
+    n_rows : int
         Number of rows/columns.
     learn : bool
         Should the matrices be trainable?
     initial_value : np.ndarray or str, optional
-        Initial value. Shape must be (n, m, m). Defaults to random matrices
+        Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to random matrices
         close to the identity if :code:`learn=True` and the identity
         otherwise.
     epsilon : float, optional
@@ -205,31 +215,34 @@ class CovarianceMatricesLayer(ParameterLayer):
 
     def __init__(
         self,
-        n: int,
-        m: int,
+        n_matrices: int,
+        n_rows: int,
+        *,
         learn: bool,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         epsilon: float = 0.0,
         regularizer: Optional[Callable] = None,
         **kwargs,
     ) -> None:
-        self.value_shape = (n, m, m)
+        self.value_shape = (n_matrices, n_rows, n_rows)
         self.epsilon = epsilon
         self.bijector = tfb.Chain([tfb.CholeskyOuterProduct(), tfb.FillScaleTriL()])
 
         def initializer():
             if learn:
-                diagonals = initializers.TruncatedNormal(mean=1, stddev=0.1)((n, m))
+                diagonals = initializers.TruncatedNormal(mean=1, stddev=0.1)(
+                    (n_matrices, n_rows)
+                )
             else:
-                diagonals = tf.ones((n, m))
+                diagonals = tf.ones((n_matrices, n_rows))
             return self.bijector.inverse(tf.linalg.diag(diagonals))
 
         super().__init__(
-            (n, m * (m + 1) // 2),
+            (n_matrices, n_rows * (n_rows + 1) // 2),
             initializer,
-            initial_value,
-            learn,
-            regularizer,
+            initial_value=initial_value,
+            learn=learn,
+            regularizer=regularizer,
             **kwargs,
         )
 
@@ -247,14 +260,14 @@ class CorrelationMatricesLayer(ParameterLayer):
 
     Parameters
     ----------
-    n : int
+    n_matrices : int
         Number of matrices.
-    m : int
+    n_rows : int
         Number of rows/columns.
     learn : bool
         Should the matrices be trainable?
     initial_value : np.ndarray or str, optional
-        Initial value. Shape must be (n, m, m). Defaults to random matrices
+        Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to random matrices
         close to the identity if :code:`learn=True` and the identity
         otherwise.
     epsilon : float, optional
@@ -265,33 +278,36 @@ class CorrelationMatricesLayer(ParameterLayer):
 
     def __init__(
         self,
-        n: int,
-        m: int,
+        n_matrices: int,
+        n_rows: int,
+        *,
         learn: bool,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         epsilon: float = 0.0,
         regularizer: Optional[Callable] = None,
         **kwargs,
     ) -> None:
-        self.value_shape = (n, m, m)
+        self.value_shape = (n_matrices, n_rows, n_rows)
         self.epsilon = epsilon
         self.bijector = tfb.Chain(
             [tfb.CholeskyOuterProduct(), tfb.CorrelationCholesky()]
         )
 
         def initializer():
-            identity = np.broadcast_to(np.eye(m, dtype=np.float32), (n, m, m))
+            identity = np.broadcast_to(
+                np.eye(n_rows, dtype=np.float32), (n_matrices, n_rows, n_rows)
+            )
             kernel = self.bijector.inverse(identity)
             if learn:
                 kernel += initializers.TruncatedNormal(mean=0, stddev=0.1)(kernel.shape)
             return kernel
 
         super().__init__(
-            (n, m * (m - 1) // 2),
+            (n_matrices, n_rows * (n_rows - 1) // 2),
             initializer,
-            initial_value,
-            learn,
-            regularizer,
+            initial_value=initial_value,
+            learn=learn,
+            regularizer=regularizer,
             **kwargs,
         )
 
@@ -309,14 +325,14 @@ class DiagonalMatricesLayer(ParameterLayer):
 
     Parameters
     ----------
-    n : int
+    n_matrices : int
         Number of matrices.
-    m : int
+    n_rows : int
         Number of rows/columns.
     learn : bool
         Should the matrices be trainable?
     initial_value : np.ndarray or str, optional
-        Initial value. Shape must be (n, m, m) or (n, m) for the diagonals.
+        Initial value. Shape must be (n_matrices, n_rows, n_rows) or (n_matrices, n_rows) for the diagonals.
         Defaults to random values close to one if :code:`learn=True` and ones
         otherwise.
     epsilon : float, optional
@@ -327,27 +343,35 @@ class DiagonalMatricesLayer(ParameterLayer):
 
     def __init__(
         self,
-        n: int,
-        m: int,
+        n_matrices: int,
+        n_rows: int,
+        *,
         learn: bool,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         epsilon: float = 0.0,
         regularizer: Optional[Callable] = None,
         **kwargs,
     ) -> None:
-        self.value_shape = (n, m)
+        self.value_shape = (n_matrices, n_rows)
         self.epsilon = epsilon
         self.bijector = tfb.Softplus()
 
         def initializer():
             if learn:
-                diagonals = initializers.TruncatedNormal(mean=1, stddev=0.05)((n, m))
+                diagonals = initializers.TruncatedNormal(mean=1, stddev=0.05)(
+                    (n_matrices, n_rows)
+                )
             else:
-                diagonals = tf.ones((n, m))
+                diagonals = tf.ones((n_matrices, n_rows))
             return self.bijector.inverse(diagonals)
 
         super().__init__(
-            (n, m), initializer, initial_value, learn, regularizer, **kwargs
+            (n_matrices, n_rows),
+            initializer,
+            initial_value=initial_value,
+            learn=learn,
+            regularizer=regularizer,
+            **kwargs,
         )
 
     def _prepare(self, value: np.ndarray) -> np.ndarray:
@@ -356,7 +380,7 @@ class DiagonalMatricesLayer(ParameterLayer):
         return super()._prepare(value)
 
     def diagonals(self) -> tf.Tensor:
-        """Diagonals of the matrices. Shape is (n, m)."""
+        """Diagonals of the matrices. Shape is (n_matrices, n_rows)."""
         return ops.add_epsilon(self.bijector(self.kernel), self.epsilon)
 
     def transform(self, kernel: tf.Tensor) -> tf.Tensor:
@@ -407,6 +431,7 @@ class MVNLayer(layers.Layer):
         self,
         n_states: int,
         n_channels: int,
+        *,
         learn_means: bool,
         learn_covariances: bool,
         initial_means: Optional[Union[np.ndarray, str]] = None,
@@ -422,9 +447,9 @@ class MVNLayer(layers.Layer):
         self.means = VectorsLayer(
             n_states,
             n_channels,
-            learn_means,
-            initial_means,
-            means_regularizer,
+            learn=learn_means,
+            initial_value=initial_means,
+            regularizer=means_regularizer,
             name="means",
         )
         if covariances_layer is None:
@@ -436,10 +461,10 @@ class MVNLayer(layers.Layer):
             covariances_layer = covariances_type(
                 n_states,
                 n_channels,
-                learn_covariances,
-                initial_covariances,
-                covariances_epsilon,
-                covariances_regularizer,
+                learn=learn_covariances,
+                initial_value=initial_covariances,
+                epsilon=covariances_epsilon,
+                regularizer=covariances_regularizer,
                 name="covariances",
             )
         self.covariances = covariances_layer
@@ -494,6 +519,7 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
         self,
         n_matrices: int,
         n_lags: int,
+        *,
         sampling_frequency: float,
         frequency_range: list,
         learn: bool,
@@ -626,6 +652,7 @@ class MultiDynamicMVNLayer(layers.Layer):
         n_modes: int,
         n_correlation_modes: int,
         n_channels: int,
+        *,
         learn_means: bool,
         learn_standard_deviations: bool,
         learn_correlations: bool,
@@ -644,27 +671,27 @@ class MultiDynamicMVNLayer(layers.Layer):
         self.means = VectorsLayer(
             n_modes,
             n_channels,
-            learn_means,
-            initial_means,
-            means_regularizer,
+            learn=learn_means,
+            initial_value=initial_means,
+            regularizer=means_regularizer,
             name="means",
         )
         self.standard_deviations = DiagonalMatricesLayer(
             n_modes,
             n_channels,
-            learn_standard_deviations,
-            initial_standard_deviations,
-            standard_deviations_epsilon,
-            standard_deviations_regularizer,
+            learn=learn_standard_deviations,
+            initial_value=initial_standard_deviations,
+            epsilon=standard_deviations_epsilon,
+            regularizer=standard_deviations_regularizer,
             name="standard_deviations",
         )
         self.correlations = CorrelationMatricesLayer(
             n_correlation_modes,
             n_channels,
-            learn_correlations,
-            initial_correlations,
-            correlations_epsilon,
-            correlations_regularizer,
+            learn=learn_correlations,
+            initial_value=initial_correlations,
+            epsilon=correlations_epsilon,
+            regularizer=correlations_regularizer,
             name="correlations",
         )
         if pca_components is None:
@@ -748,6 +775,7 @@ class RNNLayer(layers.Layer):
 
     def __init__(
         self,
+        *,
         rnn_type: str,
         normalization: Optional[str],
         activation: Optional[str],
@@ -828,6 +856,7 @@ class MultiLayerPerceptronLayer(layers.Layer):
 
     def __init__(
         self,
+        *,
         n_layers: int,
         n_units: int,
         normalization: Optional[str],
@@ -888,7 +917,7 @@ class EmbeddingLayer(layers.Layer):
     """
 
     def __init__(
-        self, input_dim: int, output_dim: int, unit_norm: bool, **kwargs
+        self, input_dim: int, output_dim: int, *, unit_norm: bool, **kwargs
     ) -> None:
         super().__init__(**kwargs)
         if unit_norm:
@@ -944,6 +973,7 @@ class SessionDeviationLayer(layers.Layer):
         n_states: int,
         n_sessions: int,
         n_features: int,
+        *,
         spatial_embeddings_dim: int,
         epsilon: float,
         n_layers: int,
@@ -961,13 +991,13 @@ class SessionDeviationLayer(layers.Layer):
             spatial_embeddings_dim, name="spatial_embeddings"
         )
         self.decoder = MultiLayerPerceptronLayer(
-            n_layers,
-            n_units,
-            normalization,
-            activation,
-            dropout,
-            regularizer,
-            regularizer_factor,
+            n_layers=n_layers,
+            n_units=n_units,
+            normalization=normalization,
+            activation=activation,
+            dropout=dropout,
+            regularizer=regularizer,
+            regularizer_factor=regularizer_factor,
             name="decoder",
         )
         self.map = layers.Dense(n_features, name="map")
@@ -1097,6 +1127,7 @@ class SessionMVNLayer(layers.Layer):
         self,
         n_states: int,
         n_channels: int,
+        *,
         session_labels: list,
         embeddings_dim: int,
         spatial_embeddings_dim: int,
@@ -1120,18 +1151,18 @@ class SessionMVNLayer(layers.Layer):
         self.means = VectorsLayer(
             n_states,
             n_channels,
-            learn_means,
-            initial_means,
-            means_regularizer,
+            learn=learn_means,
+            initial_value=initial_means,
+            regularizer=means_regularizer,
             name="means",
         )
         self.covariances = CovarianceMatricesLayer(
             n_states,
             n_channels,
-            learn_covariances,
-            initial_covariances,
-            covariances_epsilon,
-            covariances_regularizer,
+            learn=learn_covariances,
+            initial_value=initial_covariances,
+            epsilon=covariances_epsilon,
+            regularizer=covariances_regularizer,
             name="covariances",
         )
         self.label_embeddings = {
@@ -1139,7 +1170,7 @@ class SessionMVNLayer(layers.Layer):
                 EmbeddingLayer(
                     label.n_classes,
                     embeddings_dim,
-                    unit_norm_embeddings,
+                    unit_norm=unit_norm_embeddings,
                     name=f"{label.name}_embeddings",
                 )
                 if label.label_type == "categorical"
@@ -1270,13 +1301,18 @@ class PoissonLayer(layers.Layer):
         self,
         n_states: int,
         n_channels: int,
+        *,
         learn_log_rates: bool,
         initial_log_rates: Optional[Union[np.ndarray, str]] = None,
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
         self.log_rates = VectorsLayer(
-            n_states, n_channels, learn_log_rates, initial_log_rates, name="log_rates"
+            n_states,
+            n_channels,
+            learn=learn_log_rates,
+            initial_value=initial_log_rates,
+            name="log_rates",
         )
         self.built = True
 
@@ -1309,14 +1345,14 @@ class ConcentrationLayer(ParameterLayer):
 
     Parameters
     ----------
-    n : int
+    n_distributions : int
         Number of distributions.
-    m : int
+    n_categories : int
         Number of categories.
     learn : bool
         Should the concentrations be trainable?
     initial_value : np.ndarray or str, optional
-        Initial value. Shape must be (n, m) and all values must be greater
+        Initial value. Shape must be (n_distributions, n_categories) and all values must be greater
         than epsilon.
     epsilon : float, optional
         Value added after the softplus.
@@ -1324,23 +1360,32 @@ class ConcentrationLayer(ParameterLayer):
 
     def __init__(
         self,
-        n: int,
-        m: int,
+        n_distributions: int,
+        n_categories: int,
+        *,
         learn: bool,
         initial_value: Optional[Union[np.ndarray, str]] = None,
         epsilon: float = 1e-9,
         **kwargs,
     ) -> None:
-        self.value_shape = (n, m)
+        self.value_shape = (n_distributions, n_categories)
         self.epsilon = epsilon
         self.bijector = tfb.Softplus()
 
         def initializer():
             if learn:
-                return initializers.TruncatedNormal(mean=0, stddev=1)((n, m))
-            return tf.zeros((n, m))
+                return initializers.TruncatedNormal(mean=0, stddev=1)(
+                    (n_distributions, n_categories)
+                )
+            return tf.zeros((n_distributions, n_categories))
 
-        super().__init__((n, m), initializer, initial_value, learn, **kwargs)
+        super().__init__(
+            (n_distributions, n_categories),
+            initializer,
+            initial_value=initial_value,
+            learn=learn,
+            **kwargs,
+        )
 
     def _prepare(self, value: np.ndarray) -> np.ndarray:
         value = super()._prepare(value)
@@ -1382,6 +1427,7 @@ class DirichletLayer(layers.Layer):
         self,
         n_states: int,
         n_channels: int,
+        *,
         window_size: int,
         learn_concentration: bool,
         initial_concentration: Optional[Union[np.ndarray, str]] = None,
@@ -1393,9 +1439,9 @@ class DirichletLayer(layers.Layer):
         self.concentration = ConcentrationLayer(
             n_states,
             n_channels,
-            learn_concentration,
-            initial_concentration,
-            concentration_epsilon,
+            learn=learn_concentration,
+            initial_value=initial_concentration,
+            epsilon=concentration_epsilon,
             name="concentration",
         )
         self.built = True
@@ -1466,6 +1512,7 @@ class MarkovChainLayer(layers.Layer):
     def __init__(
         self,
         n_states: int,
+        *,
         initial_trans_prob: Optional[Union[np.ndarray, str]] = None,
         trans_prob_prior: Optional[Union[np.ndarray, str]] = None,
         initial_state_probs: Optional[Union[np.ndarray, str]] = None,

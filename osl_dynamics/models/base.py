@@ -19,6 +19,7 @@ from tensorflow.data import Dataset
 import osl_dynamics
 from osl_dynamics import data
 import osl_dynamics.data.tf as dtf
+from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import schedules
 from osl_dynamics.inference.callbacks import (
     CheckpointCallback,
@@ -30,6 +31,7 @@ from osl_dynamics.inference.callbacks import (
 )
 from osl_dynamics.inference.layers import MarkovChainLayer, ParameterLayer
 from osl_dynamics.models.initialization import InitializationMixin
+from osl_dynamics.utils.logger import set_logging_level
 from osl_dynamics.utils.misc import NumpyLoader
 from osl_dynamics.utils.model import HTMLTable, LatexTable
 from osl_dynamics.utils.progress import progress
@@ -320,7 +322,8 @@ class NetworkBase(tf.keras.Model):
         )
         finite = n_not_finite == 0
 
-        # Update the weights, or skip the step
+        # Update the weights on every replica, or on none if any replica
+        # had a NaN or inf (merge_call switches to the cross-replica context)
         def update(gradients):
             self.optimizer.apply_gradients(zip(gradients, variables))
 
@@ -520,7 +523,7 @@ class ModelBase(InitializationMixin):
         """Rebuild the training step at the start of the next fit."""
         self.network.train_function = None
 
-    # -------- Training -------- #
+    # Training
 
     def _schedules(
         self,
@@ -578,7 +581,7 @@ class ModelBase(InitializationMixin):
 
     def fit(
         self,
-        training_data,
+        training_data: TrainingData,
         epochs: Optional[int] = None,
         learning_rate: Optional[float] = None,
         learning_rate_decay: Optional[float] = None,
@@ -692,7 +695,7 @@ class ModelBase(InitializationMixin):
 
     def train(
         self,
-        training_data,
+        training_data: TrainingData,
         best_of: Optional[int] = None,
         save_dir: Optional[str] = None,
         init_kwargs: Optional[dict] = None,
@@ -771,7 +774,7 @@ class ModelBase(InitializationMixin):
 
     def _refit_sessions(
         self,
-        training_data,
+        training_data: TrainingData,
         freeze: List[str],
         session_result: Callable,
         desc: str,
@@ -800,7 +803,6 @@ class ModelBase(InitializationMixin):
         results : list
             Result for each session.
         """
-        from osl_dynamics.utils.logger import set_logging_level
 
         @contextmanager
         def session(i):
@@ -828,7 +830,7 @@ class ModelBase(InitializationMixin):
         self.reset_optimizer()
         return results
 
-    # -------- Weights -------- #
+    # Weights
 
     def get_weights(self) -> list:
         """Values of all weights in the network."""
@@ -921,7 +923,7 @@ class ModelBase(InitializationMixin):
                 layer.trainable = trainable
             self._retrace()
 
-    # -------- Data -------- #
+    # Data
 
     def make_dataset(
         self,
@@ -1049,9 +1051,10 @@ class ModelBase(InitializationMixin):
 
     def _infer(
         self,
-        dataset,
+        dataset: TrainingData,
         keys: Tuple[str, ...],
         desc: str,
+        *,
         concatenate: bool = False,
         remove_edge_effects: bool = False,
         verbose: int = 1,
@@ -1112,7 +1115,7 @@ class ModelBase(InitializationMixin):
                 outputs[key] = np.concatenate(outputs[key])
         return outputs
 
-    # -------- Summary -------- #
+    # Summary
 
     def summary(self) -> None:
         """Print a summary of the network."""
@@ -1156,7 +1159,7 @@ class ModelBase(InitializationMixin):
         """Display the model as an HTML table in Jupyter notebooks."""
         return self.summary_table("html")
 
-    # -------- Saving and loading -------- #
+    # Saving and loading
 
     def save_config(self, dirname: str) -> None:
         """Save the config as :code:`<dirname>/config.yml`.

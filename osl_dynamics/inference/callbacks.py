@@ -3,7 +3,7 @@
 import logging
 import os
 import re
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import tensorflow as tf
@@ -556,163 +556,77 @@ class GradientMonitoringCallback(tf.keras.callbacks.Callback):
             loss = tf.add_n([outputs[name] for name in loss_names])
         return tape.gradient(loss, self.model.trainable_variables)
 
-    def _convert_grad_to_dense(
-        self, gradient: Union[tf.Tensor, tf.IndexedSlices, tf.SparseTensor]
-    ) -> Tuple[tf.Tensor, bool]:
-        """Convert a gradient to a dense tensor if necessary.
+    def _mean_gradients(self) -> List[Tuple[Optional[tf.Tensor], bool]]:
+        """Gradient of each trainable variable averaged over the batches of
+        the sample dataset, and whether it was sparse in every batch."""
+        n_variables = len(self.model.trainable_variables)
+        sums = [None] * n_variables
+        sparse = [True] * n_variables
+        n_batches = 0
+        for batch in self.sample_dataset:
+            for i, gradient in enumerate(self.compute_gradients(batch)):
+                sparse[i] = sparse[i] and isinstance(gradient, tf.IndexedSlices)
+                if gradient is not None:
+                    gradient = tf.convert_to_tensor(gradient)
+                    sums[i] = gradient if sums[i] is None else sums[i] + gradient
+            n_batches += 1
+        means = [None if total is None else total / n_batches for total in sums]
+        return list(zip(means, sparse))
 
-        Parameters
-        ----------
-        gradient : tf.Tensor, tf.IndexedSlices, tf.SparseTensor
-            Gradient to convert to a dense tensor.
-
-        Returns
-        -------
-        converted_gradient : tf.Tensor
-            Dense tensor representation of the gradient.
-        sparse_flag : bool
-            Flag indicating whether the gradient was originally sparse.
-        """
-        if isinstance(gradient, tf.IndexedSlices):
-            return tf.convert_to_tensor(gradient), True
-        elif isinstance(gradient, tf.SparseTensor):
-            return tf.sparse.to_dense(gradient), True
-        return gradient, False
+    @staticmethod
+    def _statistics(gradient: tf.Tensor) -> Dict[str, tf.Tensor]:
+        """Summary statistics of a flattened gradient."""
+        return {
+            "mean": tf.reduce_mean(gradient),
+            "std": tf.math.reduce_std(gradient),
+            "min": tf.reduce_min(gradient),
+            "max": tf.reduce_max(gradient),
+            "norm": tf.norm(gradient),
+        }
 
     def on_epoch_end(self, epoch: int, logs: Optional[Dict] = None) -> None:
-        """Action to perform at the end of an epoch.
+        """Log the gradients at the end of an epoch.
 
         Parameters
         ----------
-        epochs : int
+        epoch : int
             Index of epoch.
         logs : dict, optional
-            Results for this training epoch, and for the validation epoch if
-            validation is performed.
+            Results for this training epoch.
         """
-        # Define logging step
         step = epoch + self.step_offset
-
-        # Initialize accumulators for each trainable variable
-        accumulated_gradients = [None] * len(self.model.trainable_variables)
-        sparse_flags = [True] * len(self.model.trainable_variables)
-        batch_count = 0
-
-        # Compute the loss and gradients on the sample dataset
-        for batch in self.sample_dataset:
-            gradients = self.compute_gradients(batch)
-
-            # Accumulate gradients
-            for i, grad in enumerate(gradients):
-                # Always convert to dense for correct accumulation
-                grad, sparse_flag = self._convert_grad_to_dense(grad)
-                if grad is not None:
-                    if accumulated_gradients[i] is None:
-                        accumulated_gradients[i] = grad
-                    else:
-                        accumulated_gradients[i] += grad
-                # If any batch gives a dense gradient, mark the overall flag as False
-                if sparse_flags[i] is True:
-                    sparse_flags[i] = sparse_flag
-                    # ensure that non-zero values are removed only if all gradients are sparse
-            batch_count += 1
-
-        # Average gradients over the batches
-        if batch_count > 0:
-            averaged_gradients = [
-                grad / batch_count if grad is not None else None
-                for grad in accumulated_gradients
-            ]
-        else:
-            averaged_gradients = accumulated_gradients
-
-        # Group gradients by layer
-        layer_gradients = {}
-        for i, (grad, var) in enumerate(
-            zip(averaged_gradients, self.model.trainable_variables)
-        ):
-            layer_name = var.path.split("/")[0]
-            if grad is not None:
-                layer_gradients.setdefault(layer_name, []).append(
-                    (grad, var, sparse_flags[i])
-                )
-
-        # Log and print gradient summary statistics for each layer
         with self.writer.as_default():
-            for layer, grad_var_pairs in layer_gradients.items():
+            for (gradient, sparse), variable in zip(
+                self._mean_gradients(), self.model.trainable_variables
+            ):
+                if gradient is None:
+                    continue
+                gradient = tf.reshape(gradient, [-1])
+                nonzero = tf.boolean_mask(gradient, tf.not_equal(gradient, 0))
+
+                # Only the non-zero values of a sparse gradient, unless
+                # log_as_dense=True
+                only_nonzero = sparse and not self.log_as_dense
+                logged = nonzero if only_nonzero else gradient
+                statistics = self._statistics(logged)
+                statistics["nonzero_ratio"] = tf.cast(
+                    tf.size(nonzero), tf.float32
+                ) / tf.cast(tf.size(gradient), tf.float32)
+
+                name = f"gradients/{variable.path}"
+                suffix = "_nonzero" if only_nonzero else ""
+                tf.summary.histogram(name + suffix, logged, step=step)
+                for key, value in statistics.items():
+                    tf.summary.scalar(f"{name}_{key}", value, step=step)
+
                 if self.print_stats:
-                    print(f"\nLayer: {layer}")
-                for grad, var, flag in grad_var_pairs:
-                    if grad is not None:
-                        grad = tf.reshape(grad, [-1])
-                        if not self.log_as_dense and flag:
-                            # Log only non-zero entries, given that the gradient is sparse
-                            logged_grad = tf.boolean_mask(grad, tf.not_equal(grad, 0))
-                        else:
-                            # Log the full dense gradient
-                            logged_grad = grad
-
-                        # Compute summary statistics
-                        grad_mean = tf.reduce_mean(logged_grad)
-                        grad_std = tf.math.reduce_std(logged_grad)
-                        grad_min = tf.reduce_min(logged_grad)
-                        grad_max = tf.reduce_max(logged_grad)
-                        grad_norm = tf.norm(logged_grad)
-
-                        # Compute statistics for non-zero entries
-                        nonzero_mask = tf.not_equal(grad, 0)
-                        nonzero_vals = tf.boolean_mask(grad, nonzero_mask)
-                        nonzero_ratio = tf.cast(
-                            tf.size(nonzero_vals), tf.float32
-                        ) / tf.cast(tf.size(grad), tf.float32)
-
-                        # Print summary statistics
-                        if self.print_stats:
-                            print(f"  {var.path}:")
-                            print(
-                                f"    Mean: {grad_mean.numpy():.5f}, Std: {grad_std.numpy():.5f}"
-                            )
-                            print(
-                                f"    Min: {grad_min.numpy():.5f}, Max: {grad_max.numpy():.5f}"
-                            )
-                            print(f"    L2 Norm: {grad_norm.numpy():.5f}")
-                            if flag:
-                                print(
-                                    f"    Non-zero ratio: {nonzero_ratio.numpy():.5f}"
-                                )
-
-                        # Log gradient histogram and scalar summaries
-                        if not self.log_as_dense and flag:
-                            tf.summary.histogram(
-                                f"gradients/{var.path}_nonzero", logged_grad, step=step
-                            )
-                        else:
-                            tf.summary.histogram(
-                                f"gradients/{var.path}", grad, step=step
-                            )
-                        tf.summary.scalar(
-                            f"gradients/{var.path}_mean", grad_mean, step=step
-                        )
-                        tf.summary.scalar(
-                            f"gradients/{var.path}_std", grad_std, step=step
-                        )
-                        tf.summary.scalar(
-                            f"gradients/{var.path}_min", grad_min, step=step
-                        )
-                        tf.summary.scalar(
-                            f"gradients/{var.path}_max", grad_max, step=step
-                        )
-                        tf.summary.scalar(
-                            f"gradients/{var.path}_norm", grad_norm, step=step
-                        )
-                        tf.summary.scalar(
-                            f"gradients/{var.path}_nonzero_ratio",
-                            nonzero_ratio,
-                            step=step,
-                        )
-                    else:
-                        if self.print_stats:
-                            print(f"  {var.path}: Gradient is None.")
+                    s = {key: value.numpy() for key, value in statistics.items()}
+                    print(f"  {variable.path}:")
+                    print(f"    Mean: {s['mean']:.5f}, Std: {s['std']:.5f}")
+                    print(f"    Min: {s['min']:.5f}, Max: {s['max']:.5f}")
+                    print(f"    L2 Norm: {s['norm']:.5f}")
+                    if sparse:
+                        print(f"    Non-zero ratio: {s['nonzero_ratio']:.5f}")
             self.writer.flush()
 
 

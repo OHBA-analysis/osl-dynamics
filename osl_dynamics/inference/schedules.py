@@ -89,6 +89,7 @@ def kl_annealing_factor(
 
 def gumbel_temperature(
     epoch: int,
+    *,
     curve: str,
     initial_temperature: float,
     final_temperature: float,
