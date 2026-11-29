@@ -9,7 +9,6 @@ import tensorflow as tf
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MarkovChainLayer
 from osl_dynamics.models.base import ModelBase, NetworkBase
-from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.simulation import HMM
 from osl_dynamics.utils import array_ops
 from osl_dynamics.utils.progress import progress
@@ -166,7 +165,7 @@ class MarkovNetworkBase(NetworkBase):
             )
 
 
-class MarkovModelBase(InitializationMixin, ModelBase):
+class MarkovModelBase(ModelBase):
     """Base class for models with a hidden Markov chain."""
 
     def _schedules(

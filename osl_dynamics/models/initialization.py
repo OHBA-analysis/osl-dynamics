@@ -14,6 +14,7 @@ initial parameters (:code:`None` to start from the parameters given by
 - :code:`single_subject`: starts from :code:`reset()`, trained on one
   subject.
 
+:code:`initialization` runs the method named by :code:`config.init_method`.
 The random state time course initialization uses the hooks
 :meth:`~InitializationMixin._sample_labels`,
 :meth:`~InitializationMixin._window_features` and
@@ -44,7 +45,7 @@ N_FEATURE_BATCHES = 20
 
 
 class InitializationMixin:
-    """Initialization methods shared by all models.
+    """Initialization methods of :code:`ModelBase`.
 
     Expects the class to provide :code:`config`, :code:`fit`,
     :code:`get_weights`, :code:`set_weights`, :code:`reset` and
@@ -233,6 +234,39 @@ class InitializationMixin:
 
     # ------------------------------------------------------------------
     # Public methods
+
+    def initialization(
+        self, *args, method: Optional[str] = None, **kwargs
+    ) -> Optional[dict]:
+        """Run an initialization method.
+
+        Parameters
+        ----------
+        *args : arguments
+            Arguments for the initialization method.
+        method : str, optional
+            Initialization method name. Defaults to :code:`config.init_method`.
+        **kwargs : keyword arguments
+            Keyword arguments for the initialization method.
+
+        Returns
+        -------
+        history : dict
+            Training history of the initialization.
+        """
+        method = method or self.config.init_method
+        if method is None:
+            _logger.warning(
+                "No initialization method specified. Skipping initialization."
+            )
+            return
+        if "_initialization" not in method:
+            method += "_initialization"
+        if not hasattr(self, method):
+            raise AttributeError(
+                f"{method} not implemented for model {self.config.model_name}."
+            )
+        return getattr(self, method)(*args, **kwargs)
 
     def random_subset_initialization(
         self,

@@ -29,6 +29,7 @@ from osl_dynamics.inference.callbacks import (
     latest_checkpoint,
 )
 from osl_dynamics.inference.layers import MarkovChainLayer, ParameterLayer
+from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.misc import NumpyLoader
 from osl_dynamics.utils.model import HTMLTable, LatexTable
 from osl_dynamics.utils.progress import progress
@@ -458,7 +459,7 @@ def _remove_edge_effects(x: np.ndarray, step_size: int) -> List[np.ndarray]:
     return pieces
 
 
-class ModelBase:
+class ModelBase(InitializationMixin):
     """Base class for all models.
 
     A model holds its settings (:code:`config`) and a Keras network
@@ -688,39 +689,6 @@ class ModelBase:
         return {
             key: list(map(float, values)) for key, values in history.history.items()
         }
-
-    def initialization(
-        self, *args, method: Optional[str] = None, **kwargs
-    ) -> Optional[dict]:
-        """Run an initialization method.
-
-        Parameters
-        ----------
-        *args : arguments
-            Arguments for the initialization method.
-        method : str, optional
-            Initialization method name. Defaults to :code:`config.init_method`.
-        **kwargs : keyword arguments
-            Keyword arguments for the initialization method.
-
-        Returns
-        -------
-        history : dict
-            Training history of the initialization.
-        """
-        method = method or self.config.init_method
-        if method is None:
-            _logger.warning(
-                "No initialization method specified. Skipping initialization."
-            )
-            return
-        if "_initialization" not in method:
-            method += "_initialization"
-        if not hasattr(self, method):
-            raise AttributeError(
-                f"{method} not implemented for model {self.config.model_name}."
-            )
-        return getattr(self, method)(*args, **kwargs)
 
     def train(
         self,

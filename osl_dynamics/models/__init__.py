@@ -31,8 +31,8 @@ The base classes are:
   amortized variational inference (DyNeMo, SC-DyNeMo, DyNeStE, M-DyNeMo,
   DIVE).
 - :py:class:`~osl_dynamics.models.initialization.InitializationMixin`:
-  initialization methods (multi-start: candidate initializations are trained
-  briefly and the best is kept).
+  initialization methods of every model (multi-start: candidate
+  initializations are trained briefly and the best is kept).
 - :py:mod:`~osl_dynamics.models.observation`: getters, setters and
   regularizers shared by models with the same observation model.
 

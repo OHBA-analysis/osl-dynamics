@@ -8,7 +8,6 @@ import tensorflow as tf
 
 from osl_dynamics.models.base import ModelBase, NetworkBase
 from osl_dynamics.models.configs import KLAnnealingConfig
-from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.progress import progress
 
 
@@ -72,7 +71,7 @@ class VariationalNetworkBase(NetworkBase):
         return self.obs_model.regularization()
 
 
-class VariationalModelBase(InitializationMixin, ModelBase):
+class VariationalModelBase(ModelBase):
     """Base class for models trained with amortized variational inference."""
 
     def _schedules(
