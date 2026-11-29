@@ -11,16 +11,16 @@ Each model is built from three parts:
 
 - ``Config``: a dataclass with the settings. It combines groups of settings
   shared by several models (:py:mod:`~osl_dynamics.models.configs`).
-- ``Network``: a Keras model whose layers (attributes such as ``obs_model``,
+- ``KerasModel``: a Keras model whose layers (attributes such as ``obs_model``,
   ``markov_chain``, ``inference_rnn`` and ``model_rnn``) are built from the
   config. Its ``call`` method returns the loss terms (``ll_loss`` and, for
   some models, ``kl_loss``) and inferred quantities.
 - ``Model``: the class used to train and analyze the model. It holds the
-  config and the network (``model.network``).
+  config and the Keras model (``model.keras_model``).
 
 The base classes are:
 
-- :py:mod:`~osl_dynamics.models.base`: ``ConfigBase``, ``NetworkBase``
+- :py:mod:`~osl_dynamics.models.base`: ``ConfigBase``, ``KerasModelBase``
   (training step) and ``ModelBase`` (``fit``, ``train``, ``freeze``,
   ``save``/``load``, etc.).
 - :py:mod:`~osl_dynamics.models.markov_base`: models with a hidden Markov

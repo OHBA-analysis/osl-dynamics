@@ -11,7 +11,7 @@ from osl_dynamics.models.configs import document_parameters
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
     MarkovModelBase,
-    MarkovNetworkBase,
+    MarkovKerasModelBase,
 )
 
 
@@ -56,8 +56,8 @@ class Config(ConfigBase, MarkovConfig):
         self.validate_training_parameters()
 
 
-class Network(MarkovNetworkBase):
-    """Keras network for HMM-Poisson.
+class KerasModel(MarkovKerasModelBase):
+    """Keras model for HMM-Poisson.
 
     Parameters
     ----------
@@ -84,12 +84,12 @@ class Model(MarkovModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
     _supports_feature_initialization = True
 
     def get_log_rates(self) -> np.ndarray:
         """Log-rates. Shape is (n_states, n_channels)."""
-        return self.network.obs_model.log_rates.value().numpy()
+        return self.keras_model.obs_model.log_rates.value().numpy()
 
     def get_rates(self) -> np.ndarray:
         """Rates. Shape is (n_states, n_channels)."""
@@ -111,7 +111,7 @@ class Model(MarkovModelBase):
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.log_rates.assign(log_rates, update_initializer)
+        self.keras_model.obs_model.log_rates.assign(log_rates, update_initializer)
 
     def set_rates(
         self, rates: np.ndarray, epsilon: float = 1e-6, update_initializer: bool = True

@@ -45,8 +45,8 @@ class Config(dynemo.Config):
     frequency_range: list = None
 
 
-class Network(dynemo.Network):
-    """Keras network for SC-DyNeMo.
+class KerasModel(dynemo.KerasModel):
+    """Keras model for SC-DyNeMo.
 
     Parameters
     ----------
@@ -86,22 +86,22 @@ class Model(dynemo.Model):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
     _covariances_prior = False
     _supports_feature_initialization = False
     _supports_nfindr_initialization = False
 
     def get_amplitudes(self) -> np.ndarray:
         """Oscillator amplitudes. Shape is (n_modes, 1)."""
-        return self.network.obs_model.covariances.amplitudes.value().numpy()
+        return self.keras_model.obs_model.covariances.amplitudes.value().numpy()
 
     def get_frequencies(self) -> np.ndarray:
         """Oscillator frequencies in Hz. Shape is (n_modes, 1)."""
-        return self.network.obs_model.covariances.frequencies.value().numpy()
+        return self.keras_model.obs_model.covariances.frequencies.value().numpy()
 
     def get_variances(self) -> np.ndarray:
         """Variances added to the diagonal. Shape is (n_modes, 1, 1)."""
-        variances = self.network.obs_model.covariances.variances.value()
+        variances = self.keras_model.obs_model.covariances.variances.value()
         return tf.nn.softplus(variances).numpy()
 
     def get_oscillator_parameters(self) -> Dict[str, np.ndarray]:

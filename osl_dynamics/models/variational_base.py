@@ -7,7 +7,7 @@ import numpy as np
 import tensorflow as tf
 
 from osl_dynamics.data import TrainingData
-from osl_dynamics.models.base import ModelBase, NetworkBase
+from osl_dynamics.models.base import ModelBase, KerasModelBase
 from osl_dynamics.models.configs import KLAnnealingConfig
 from osl_dynamics.utils.progress import progress
 
@@ -53,8 +53,8 @@ class AlphaTemperatureConfig:
             raise ValueError("initial_alpha_temperature must be greater than zero.")
 
 
-class VariationalNetworkBase(NetworkBase):
-    """Network trained with amortized variational inference.
+class VariationalKerasModelBase(KerasModelBase):
+    """Keras model trained with amortized variational inference.
 
     Subclasses create an observation model, :code:`obs_model`, with a
     :code:`regularization()` method, and return :code:`ll_loss` and
@@ -203,7 +203,7 @@ class VariationalModelBase(ModelBase):
         kl_loss = []
         weights = []
         for batch in progress(dataset, desc="Calculating losses", disable=not verbose):
-            outputs = self.network.infer(batch, ("ll_loss", "kl_loss"))
+            outputs = self.keras_model.infer(batch, ("ll_loss", "kl_loss"))
             ll_loss.append(outputs["ll_loss"])
             kl_loss.append(outputs["kl_loss"])
             weights.append(batch["data"].shape[0])

@@ -81,7 +81,7 @@ class FisherKernel:
             # Loop over data for each session
             for inputs in dataset[i]:
                 if self.model.config.model_name == "HMM":
-                    outputs = self.model.network.infer(inputs, ("gamma", "xi"))
+                    outputs = self.model.keras_model.infer(inputs, ("gamma", "xi"))
                     gamma = outputs["gamma"]
                     xi = outputs["xi"]
                     d_initial_distribution, d_trans_prob = self._d_HMM(gamma, xi)
@@ -178,11 +178,11 @@ class FisherKernel:
         These are the variables of the observation model and, for DyNeMo and
         M-DyNeMo, the model network and the temperature of alpha.
         """
-        network = self.model.network
-        layers = [network.obs_model]
+        keras_model = self.model.keras_model
+        layers = [keras_model.obs_model]
         for name in ["model_rnn", "alpha_temperature"]:
-            if hasattr(network, name):
-                layers.append(getattr(network, name))
+            if hasattr(keras_model, name):
+                layers.append(getattr(keras_model, name))
         variables = [v for layer in layers for v in layer.trainable_variables]
         return {f"{i}:{v.path}": v for i, v in enumerate(variables)}
 
@@ -201,9 +201,9 @@ class FisherKernel:
         """
         import tensorflow as tf  # avoid slow imports
 
-        network = self.model.network
+        keras_model = self.model.keras_model
         variables = self._generative_variables()
         with tf.GradientTape() as tape:
-            outputs = network(inputs, training=False)
-            loss = tf.add_n([outputs[name] for name in network.loss_names])
+            outputs = keras_model(inputs, training=False)
+            loss = tf.add_n([outputs[name] for name in keras_model.loss_names])
         return tape.gradient(loss, variables)

@@ -19,7 +19,7 @@ from osl_dynamics.models.configs import RNNConfig, document_parameters
 from osl_dynamics.models.variational_base import (
     VariationalConfig,
     VariationalModelBase,
-    VariationalNetworkBase,
+    VariationalKerasModelBase,
 )
 from osl_dynamics.utils.progress import progress
 
@@ -133,8 +133,8 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
             _logger.warning("n_correlation_modes is None, set to n_modes.")
 
 
-class Network(VariationalNetworkBase):
-    """Keras network for M-DyNeMo.
+class KerasModel(VariationalKerasModelBase):
+    """Keras model for M-DyNeMo.
 
     The inference network infers two sets of logits: :code:`power_theta` for
     the mixing coefficients of the means and standard deviations
@@ -247,7 +247,7 @@ class Model(VariationalModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
 
     def get_theta(
         self,
@@ -329,16 +329,16 @@ class Model(VariationalModelBase):
 
     def get_means(self) -> np.ndarray:
         """Means. Shape is (n_modes, n_channels)."""
-        return self.network.obs_model.means.value().numpy()
+        return self.keras_model.obs_model.means.value().numpy()
 
     def get_standard_deviations(self) -> np.ndarray:
         """Standard deviations (diagonal matrices).
         Shape is (n_modes, n_channels, n_channels)."""
-        return self.network.obs_model.standard_deviations.value().numpy()
+        return self.keras_model.obs_model.standard_deviations.value().numpy()
 
     def get_correlations(self) -> np.ndarray:
         """Correlations. Shape is (n_correlation_modes, n_channels, n_channels)."""
-        return self.network.obs_model.correlations.value().numpy()
+        return self.keras_model.obs_model.correlations.value().numpy()
 
     def get_observation_model_parameters(
         self,
@@ -356,7 +356,7 @@ class Model(VariationalModelBase):
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.means.assign(means, update_initializer)
+        self.keras_model.obs_model.means.assign(means, update_initializer)
 
     def set_standard_deviations(
         self, standard_deviations: np.ndarray, update_initializer: bool = True
@@ -371,7 +371,7 @@ class Model(VariationalModelBase):
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.standard_deviations.assign(
+        self.keras_model.obs_model.standard_deviations.assign(
             standard_deviations, update_initializer
         )
 
@@ -387,7 +387,7 @@ class Model(VariationalModelBase):
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.correlations.assign(correlations, update_initializer)
+        self.keras_model.obs_model.correlations.assign(correlations, update_initializer)
 
     def set_observation_model_parameters(
         self,
@@ -427,7 +427,7 @@ class Model(VariationalModelBase):
         n_sequences, range_ = dtf.get_n_sequences_and_range(dataset)
         scale = self._static_loss_scale(n_sequences)
         n_channels = range_.shape[0]
-        obs_model = self.network.obs_model
+        obs_model = self.keras_model.obs_model
 
         if self.config.learn_means:
             obs_model.means.regularizer = regularizers.MultivariateNormal(
@@ -493,7 +493,7 @@ class Model(VariationalModelBase):
             theta = np.concatenate([trimmed_power_theta, trimmed_fc_theta], axis=1)
 
             # p(theta_t | theta_<t) = N(mu, sigma)
-            prior = self.network.model_rnn(theta[np.newaxis])
+            prior = self.keras_model.model_rnn(theta[np.newaxis])
             power_theta = np.roll(power_theta, -1, axis=0)
             fc_theta = np.roll(fc_theta, -1, axis=0)
             power_theta[-1] = (

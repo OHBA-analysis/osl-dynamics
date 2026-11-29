@@ -9,7 +9,7 @@ import tensorflow as tf
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MarkovChainLayer
-from osl_dynamics.models.base import ModelBase, NetworkBase
+from osl_dynamics.models.base import ModelBase, KerasModelBase
 from osl_dynamics.simulation import HMM
 from osl_dynamics.utils import array_ops
 from osl_dynamics.utils.progress import progress
@@ -87,8 +87,8 @@ class MarkovConfig:
             raise ValueError("baum_welch_implementation must be 'log' or 'rescale'.")
 
 
-class MarkovNetworkBase(NetworkBase):
-    """Network with a hidden Markov chain.
+class MarkovKerasModelBase(KerasModelBase):
+    """Keras model with a hidden Markov chain.
 
     Subclasses create an observation model, :code:`obs_model`, with
     :code:`log_likelihood(x)` and :code:`regularization()` methods.
@@ -178,7 +178,7 @@ class MarkovModelBase(ModelBase):
         config = self.config
         values = super()._schedules(epochs, learning_rate, learning_rate_decay)
         values["ema_decay"] = (
-            self.network.ema_decay,
+            self.keras_model.ema_decay,
             lambda epoch: schedules.ema_decay(
                 epoch,
                 config.trans_prob_update_delay,
@@ -241,7 +241,7 @@ class MarkovModelBase(ModelBase):
         """
         self._check_single_gpu()
         inputs = {"data": tf.convert_to_tensor(x, dtype=tf.float32)}
-        return self.network.log_likelihood(inputs).numpy()
+        return self.keras_model.log_likelihood(inputs).numpy()
 
     def get_viterbi_path(
         self, dataset: TrainingData, concatenate: bool = False
@@ -269,8 +269,8 @@ class MarkovModelBase(ModelBase):
         ):
             path = []
             for batch in dataset_:
-                ll = self.network.log_likelihood(batch).numpy()
-                path.append(np.concatenate(self.network.markov_chain.viterbi(ll)))
+                ll = self.keras_model.log_likelihood(batch).numpy()
+                path.append(np.concatenate(self.keras_model.markov_chain.viterbi(ll)))
             viterbi_path.append(array_ops.get_one_hot(np.concatenate(path), n_states))
 
         if concatenate or len(viterbi_path) == 1:
@@ -279,11 +279,11 @@ class MarkovModelBase(ModelBase):
 
     def get_trans_prob(self) -> np.ndarray:
         """Transition probability matrix. Shape is (n_states, n_states)."""
-        return self.network.markov_chain.trans_prob.numpy()
+        return self.keras_model.markov_chain.trans_prob.numpy()
 
     def get_initial_state_probs(self) -> np.ndarray:
         """Initial state probabilities. Shape is (n_states,)."""
-        return self.network.markov_chain.initial_state_probs.numpy()
+        return self.keras_model.markov_chain.initial_state_probs.numpy()
 
     def set_trans_prob(
         self, trans_prob: np.ndarray, update_initializer: bool = True
@@ -298,7 +298,7 @@ class MarkovModelBase(ModelBase):
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.markov_chain.set_trans_prob(trans_prob, update_initializer)
+        self.keras_model.markov_chain.set_trans_prob(trans_prob, update_initializer)
 
     def sample_state_time_course(self, n_samples: int) -> np.ndarray:
         """Sample a state time course from the transition probability matrix.
@@ -351,8 +351,8 @@ class MarkovModelBase(ModelBase):
             :code:`concatenate=False` (shape (n_sessions,)).
         """
         self._check_single_gpu()
-        chain = self.network.markov_chain
-        keys = self.network.loss_names + ("gamma", "xi")
+        chain = self.keras_model.markov_chain
+        keys = self.keras_model.loss_names + ("gamma", "xi")
         scale = (
             1 / self.config.sequence_length
             if self.config.loss_reduction == "mean"
@@ -363,11 +363,11 @@ class MarkovModelBase(ModelBase):
             free_energy = []
             weights = []
             for batch in progress(dataset, desc=desc):
-                outputs = self.network.infer(batch, keys)
+                outputs = self.keras_model.infer(batch, keys)
                 gamma, xi = outputs["gamma"], outputs["xi"]
                 entropy = chain.entropy(gamma, xi) * scale
                 prior = chain.expected_log_prior(gamma, xi) * scale
-                losses = sum(outputs[name] for name in self.network.loss_names)
+                losses = sum(outputs[name] for name in self.keras_model.loss_names)
                 free_energy.append(losses + entropy - prior)
                 weights.append(batch["data"].shape[0])
             return np.average(free_energy, weights=weights)
@@ -401,8 +401,8 @@ class MarkovModelBase(ModelBase):
         dataset = self.make_dataset(dataset, concatenate=True)
         scores = []
         for batch in progress(dataset, desc="Calculating evidence"):
-            ll = self.network.log_likelihood(batch).numpy()
-            scores.append(self.network.markov_chain.log_evidence(ll))
+            ll = self.keras_model.log_likelihood(batch).numpy()
+            scores.append(self.keras_model.markov_chain.log_evidence(ll))
         evidence = np.mean(np.concatenate(scores))
         if self.config.loss_reduction == "mean":
             evidence /= self.config.sequence_length

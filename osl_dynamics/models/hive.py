@@ -20,7 +20,7 @@ from osl_dynamics.models.configs import (
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
     MarkovModelBase,
-    MarkovNetworkBase,
+    MarkovKerasModelBase,
 )
 from osl_dynamics.models.observation import SessionMVNMixin
 
@@ -59,8 +59,8 @@ class Config(ConfigBase, MarkovConfig, KLAnnealingConfig, SessionConfig, MVNConf
         self.validate_kl_annealing_parameters()
 
 
-class Network(MarkovNetworkBase):
-    """Keras network for HIVE.
+class KerasModel(MarkovKerasModelBase):
+    """Keras model for HIVE.
 
     The observation model has session-specific means and covariances. The
     KL loss is the KL divergence of the magnitudes of the session deviations.
@@ -136,7 +136,7 @@ class Model(SessionMVNMixin, MarkovModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
 
     def _schedules(
         self,

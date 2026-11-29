@@ -501,7 +501,7 @@ class GradientMonitoringCallback(tf.keras.callbacks.Callback):
         A dataset containing a representative batch of data used to compute gradients.
     loss_names : list of str, optional
         Names of the losses to differentiate (summed). Defaults to all the
-        losses of the network (:code:`network.loss_names`).
+        losses of the Keras model (:code:`loss_names`).
     log_dir : str, optional
         Path to a directory where gradient logs will be saved.
         Defaults to None, in which case the logs will be written to the current directory.

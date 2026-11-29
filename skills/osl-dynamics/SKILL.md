@@ -125,7 +125,7 @@ Keep scripts clear, concise and minimal, like the example scripts:
 - Spectra functions return an object, not a tuple: `f, psd, coh = spectral.multitaper_spectra(...)` fails. Arguments after `alpha` are keyword-only.
 - The `use_tfrecord` and `mask_file` arguments no longer exist.
 - osl-ephys is not needed for M/EEG processing: use `osl_dynamics.meeg`.
-- Using old model names: HMM-family models have `get_gamma` (not `get_alpha`); `get_means_covariances()` is now `get_means()` and `get_covariances()`; config fields such as `lr_decay`, `do_kl_annealing` and `dev_*` are now `learning_rate_decay`, `kl_annealing` and `deviation_*`; the Keras model is `model.network` (not `model.model`). The full list is in the "Removed APIs" section of llms.txt.
+- Using old model names: HMM-family models have `get_gamma` (not `get_alpha`); `get_means_covariances()` is now `get_means()` and `get_covariances()`; config fields such as `lr_decay`, `do_kl_annealing` and `dev_*` are now `learning_rate_decay`, `kl_annealing` and `deviation_*`; the Keras model is `model.keras_model` (not `model.model`). The full list is in the "Removed APIs" section of llms.txt.
 - `preproc.ica_label(raw, picks="mag")` on Elekta data: artefacts are only removed from the channels the ICA is fitted on, so the gradiometers stay uncleaned. Use `picks="meg"`.
 - Calculating spectra from the TDE/PCA data instead of the original parcel time courses.
 - Assuming `gamma`/`alpha` has the same length as the data: TDE drops `n_embeddings // 2` samples from each end and sequencing drops the incomplete sequence at the end.

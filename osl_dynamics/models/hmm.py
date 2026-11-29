@@ -25,7 +25,7 @@ from osl_dynamics.models.configs import MVNConfig, document_parameters
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
     MarkovModelBase,
-    MarkovNetworkBase,
+    MarkovKerasModelBase,
 )
 from osl_dynamics.models.observation import MVNMixin
 
@@ -62,8 +62,8 @@ class Config(ConfigBase, MarkovConfig, MVNConfig):
         self.validate_training_parameters()
 
 
-class Network(MarkovNetworkBase):
-    """Keras network for the HMM.
+class KerasModel(MarkovKerasModelBase):
+    """Keras model for the HMM.
 
     Parameters
     ----------
@@ -86,7 +86,7 @@ class Model(MVNMixin, MarkovModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
 
     def dual_estimation(
         self,

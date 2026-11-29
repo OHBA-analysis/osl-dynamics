@@ -204,7 +204,7 @@ def _reset_layer(layer: tf.keras.layers.Layer) -> None:
         _reset_layer(sublayer)
 
 
-class NetworkBase(tf.keras.Model):
+class KerasModelBase(tf.keras.Model):
     """Keras model with the training step shared by all models.
 
     Subclasses create their layers in :code:`__init__` and define
@@ -252,7 +252,7 @@ class NetworkBase(tf.keras.Model):
 
     @property
     def input_sequence_length(self) -> int:
-        """Number of time points in each sequence passed to the network."""
+        """Number of time points in each sequence passed to the Keras model."""
         return self.config.sequence_length
 
     def example_inputs(self) -> dict:
@@ -263,8 +263,8 @@ class NetworkBase(tf.keras.Model):
             inputs["session_id"] = tf.zeros(shape, dtype=tf.int32)
         return inputs
 
-    def build_network(self) -> None:
-        """Create all weights by calling the network on example inputs."""
+    def create_weights(self) -> None:
+        """Create all weights by calling the Keras model on example inputs."""
         self(self.example_inputs(), training=False)
 
     def regularization(self) -> tf.Tensor:
@@ -380,7 +380,7 @@ class NetworkBase(tf.keras.Model):
         Parameters
         ----------
         keep : list of str, optional
-            Names of the layers (attributes of the network) to not
+            Names of the layers (attributes of the Keras model) to not
             re-initialize.
         """
         keep = keep or []
@@ -389,7 +389,7 @@ class NetworkBase(tf.keras.Model):
                 _reset_layer(layer)
 
     def named_layers(self) -> Dict[str, tf.keras.layers.Layer]:
-        """Layers that are attributes of the network, keyed by attribute name."""
+        """Layers that are attributes of the Keras model, keyed by attribute name."""
         return {
             name: value
             for name, value in vars(self).items()
@@ -465,8 +465,8 @@ def _remove_edge_effects(x: np.ndarray, step_size: int) -> List[np.ndarray]:
 class ModelBase(InitializationMixin):
     """Base class for all models.
 
-    A model holds its settings (:code:`config`) and a Keras network
-    (:code:`network`) built from them.
+    A model holds its settings (:code:`config`) and a Keras model
+    (:code:`keras_model`) built from them.
 
     Parameters
     ----------
@@ -475,7 +475,7 @@ class ModelBase(InitializationMixin):
     """
 
     config_type = None
-    network_type = None
+    keras_model_type = None
     osld_version = None
 
     def __init__(self, config: ConfigBase) -> None:
@@ -486,15 +486,15 @@ class ModelBase(InitializationMixin):
         else:
             self.strategy = tf.distribute.get_strategy()
         with self.strategy.scope():
-            self.network = self.network_type(config)
-            self.network.build_network()
-            self.network.compile(
+            self.keras_model = self.keras_model_type(config)
+            self.keras_model.create_weights()
+            self.keras_model.compile(
                 optimizer=self._make_optimizer(),
-                jit_compile=self.network.jit_compile_setting,
+                jit_compile=self.keras_model.jit_compile_setting,
             )
-            self.network.optimizer.build(self.network.trainable_variables)
+            self.keras_model.optimizer.build(self.keras_model.trainable_variables)
             self._initial_optimizer_values = [
-                (v, v.numpy()) for v in self.network.optimizer.variables
+                (v, v.numpy()) for v in self.keras_model.optimizer.variables
             ]
 
     def _make_optimizer(self) -> tf.keras.optimizers.Optimizer:
@@ -521,7 +521,7 @@ class ModelBase(InitializationMixin):
 
     def _retrace(self) -> None:
         """Rebuild the training step at the start of the next fit."""
-        self.network.train_function = None
+        self.keras_model.train_function = None
 
     # Training
 
@@ -553,7 +553,7 @@ class ModelBase(InitializationMixin):
             else learning_rate_decay
         )
         return (
-            self.network.optimizer.learning_rate,
+            self.keras_model.optimizer.learning_rate,
             lambda epoch: schedules.learning_rate(epoch, initial, decay, start),
         )
 
@@ -566,7 +566,7 @@ class ModelBase(InitializationMixin):
         if kl_annealing is None:
             kl_annealing = config.kl_annealing
         if not kl_annealing:
-            return (self.network.kl_factor, lambda epoch: 1.0), 0
+            return (self.keras_model.kl_factor, lambda epoch: 1.0), 0
         n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
 
         def factor(epoch):
@@ -577,7 +577,7 @@ class ModelBase(InitializationMixin):
                 n_epochs,
             )
 
-        return (self.network.kl_factor, factor), n_epochs
+        return (self.keras_model.kl_factor, factor), n_epochs
 
     def fit(
         self,
@@ -667,7 +667,7 @@ class ModelBase(InitializationMixin):
             )
         fit_callbacks.append(
             SkippedStepsCallback(
-                n_skipped_steps=self.network.n_skipped_steps,
+                n_skipped_steps=self.keras_model.n_skipped_steps,
                 steps_per_epoch=steps_per_epoch,
             )
         )
@@ -676,7 +676,7 @@ class ModelBase(InitializationMixin):
             fit_callbacks.insert(0, ProgressBarCallback(mode=mode))
 
         try:
-            history = self.network.fit(
+            history = self.keras_model.fit(
                 dataset.repeat(),
                 epochs=epochs,
                 steps_per_epoch=steps_per_epoch,
@@ -833,31 +833,31 @@ class ModelBase(InitializationMixin):
     # Weights
 
     def get_weights(self) -> list:
-        """Values of all weights in the network."""
-        return self.network.get_weights()
+        """Values of all weights in the Keras model."""
+        return self.keras_model.get_weights()
 
     def set_weights(self, weights: list) -> None:
-        """Set the values of all weights in the network.
+        """Set the values of all weights in the Keras model.
 
         Parameters
         ----------
         weights : list of np.ndarray
             Values from :code:`get_weights`.
         """
-        self.network.set_weights(weights)
+        self.keras_model.set_weights(weights)
 
     def save_weights(self, filepath: str) -> None:
-        """Save the weights of the network.
+        """Save the weights of the Keras model.
 
         Parameters
         ----------
         filepath : str
             Path to a :code:`.weights.h5` file.
         """
-        self.network.save_weights(filepath)
+        self.keras_model.save_weights(filepath)
 
     def load_weights(self, filepath: str) -> None:
-        """Load the weights of the network.
+        """Load the weights of the Keras model.
 
         Parameters
         ----------
@@ -869,7 +869,7 @@ class ModelBase(InitializationMixin):
                 warnings.filterwarnings(
                     "ignore", message="Skipping variable loading for optimizer"
                 )
-                self.network.load_weights(filepath)
+                self.keras_model.load_weights(filepath)
 
     def reset_weights(self, keep: Optional[List[str]] = None) -> None:
         """Re-initialize the weights.
@@ -881,9 +881,9 @@ class ModelBase(InitializationMixin):
         Parameters
         ----------
         keep : list of str, optional
-            Names of the layers of the network to not re-initialize.
+            Names of the layers of the Keras model to not re-initialize.
         """
-        self.network.reset_weights(keep=keep)
+        self.keras_model.reset_weights(keep=keep)
 
     def reset_optimizer(self) -> None:
         """Set the optimizer variables (e.g. moments and learning rate) back
@@ -898,14 +898,14 @@ class ModelBase(InitializationMixin):
 
     @contextmanager
     def freeze(self, *names: str) -> Generator:
-        """Context manager to hold layers of the network fixed during training.
+        """Context manager to hold layers of the Keras model fixed during training.
 
         Parameters
         ----------
         *names : str
-            Names of the layers (attributes of :code:`network`).
+            Names of the layers (attributes of :code:`keras_model`).
         """
-        available = self.network.named_layers()
+        available = self.keras_model.named_layers()
         for name in names:
             if name not in available:
                 raise ValueError(
@@ -973,7 +973,7 @@ class ModelBase(InitializationMixin):
                     "load_tfrecord_dataset) for better performance."
                 )
             return inputs.dataset(
-                self.network.input_sequence_length,
+                self.keras_model.input_sequence_length,
                 self.config.batch_size,
                 shuffle=shuffle,
                 concatenate=concatenate,
@@ -1033,7 +1033,7 @@ class ModelBase(InitializationMixin):
             Training data time series.
         """
         return training_data.trim_time_series(
-            self.network.input_sequence_length,
+            self.keras_model.input_sequence_length,
             prepared=prepared,
             concatenate=concatenate,
         )
@@ -1059,7 +1059,7 @@ class ModelBase(InitializationMixin):
         remove_edge_effects: bool = False,
         verbose: int = 1,
     ) -> Union[Dict[str, np.ndarray], Dict[str, list]]:
-        """Outputs of the network for each session, concatenated over time.
+        """Outputs of the Keras model for each session, concatenated over time.
 
         Parameters
         ----------
@@ -1088,7 +1088,7 @@ class ModelBase(InitializationMixin):
         self._check_single_gpu()
         step_size = None
         if remove_edge_effects:
-            step_size = _edge_effects_step_size(self.network.input_sequence_length)
+            step_size = _edge_effects_step_size(self.keras_model.input_sequence_length)
         datasets = self.make_dataset(dataset, step_size=step_size)
 
         if len(datasets) == 1:
@@ -1100,7 +1100,7 @@ class ModelBase(InitializationMixin):
         for batches in sessions:
             session = {key: [] for key in keys}
             for batch in batches:
-                for key, value in self.network.infer(batch, keys).items():
+                for key, value in self.keras_model.infer(batch, keys).items():
                     session[key].append(value)
             for key in keys:
                 value = np.concatenate(session[key])
@@ -1118,11 +1118,11 @@ class ModelBase(InitializationMixin):
     # Summary
 
     def summary(self) -> None:
-        """Print a summary of the network."""
-        self.network.summary()
+        """Print a summary of the Keras model."""
+        self.keras_model.summary()
 
     def summary_table(self, renderer: str = "html") -> str:
-        """Summary of the network as a table.
+        """Summary of the Keras model as a table.
 
         Parameters
         ----------
@@ -1132,10 +1132,10 @@ class ModelBase(InitializationMixin):
         Returns
         -------
         table : str
-            Summary of the network as a table.
+            Summary of the Keras model as a table.
         """
         stringio = StringIO()
-        self.network.summary(print_fn=lambda s, **kwargs: stringio.write(s + "\n"))
+        self.keras_model.summary(print_fn=lambda s, **kwargs: stringio.write(s + "\n"))
         summary = stringio.getvalue()
 
         header_line = summary.splitlines()[2]

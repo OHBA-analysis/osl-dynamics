@@ -15,7 +15,7 @@ _logger = logging.getLogger("osl-dynamics")
 
 
 class MVNMixin:
-    """Methods for models whose network has an :code:`MVNLayer` called
+    """Methods for models whose Keras model has an :code:`MVNLayer` called
     :code:`obs_model`."""
 
     # Does set_regularizers set a prior on the covariances?
@@ -26,11 +26,11 @@ class MVNMixin:
 
     def get_means(self) -> np.ndarray:
         """Means. Shape is (n_states, n_channels)."""
-        return self.network.obs_model.means.value().numpy()
+        return self.keras_model.obs_model.means.value().numpy()
 
     def get_covariances(self) -> np.ndarray:
         """Covariances. Shape is (n_states, n_channels, n_channels)."""
-        return self.network.obs_model.covariances.value().numpy()
+        return self.keras_model.obs_model.covariances.value().numpy()
 
     def get_observation_model_parameters(self) -> Tuple[np.ndarray, np.ndarray]:
         """Means and covariances."""
@@ -46,7 +46,7 @@ class MVNMixin:
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.means.assign(means, update_initializer)
+        self.keras_model.obs_model.means.assign(means, update_initializer)
 
     def set_covariances(
         self, covariances: np.ndarray, update_initializer: bool = True
@@ -61,7 +61,7 @@ class MVNMixin:
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.covariances.assign(covariances, update_initializer)
+        self.keras_model.obs_model.covariances.assign(covariances, update_initializer)
 
     def set_observation_model_parameters(
         self, parameters: Tuple[np.ndarray, np.ndarray], update_initializer: bool = True
@@ -141,7 +141,7 @@ class MVNMixin:
         n_sequences, range_ = dtf.get_n_sequences_and_range(dataset)
         scale = self._static_loss_scale(n_sequences)
         n_channels = range_.shape[0]
-        obs_model = self.network.obs_model
+        obs_model = self.keras_model.obs_model
 
         if self.config.learn_means:
             obs_model.means.regularizer = regularizers.MultivariateNormal(
@@ -170,7 +170,7 @@ class MVNMixin:
 
 
 class SessionMVNMixin(MVNMixin):
-    """Methods for models whose network has a :code:`SessionMVNLayer` called
+    """Methods for models whose Keras model has a :code:`SessionMVNLayer` called
     :code:`obs_model`.
 
     :code:`get_means`, :code:`get_covariances` and the corresponding setters
@@ -179,12 +179,12 @@ class SessionMVNMixin(MVNMixin):
 
     def get_session_means(self) -> np.ndarray:
         """Session-specific means. Shape is (n_sessions, n_states, n_channels)."""
-        return self.network.obs_model.session_parameters()[0].numpy()
+        return self.keras_model.obs_model.session_parameters()[0].numpy()
 
     def get_session_covariances(self) -> np.ndarray:
         """Session-specific covariances.
         Shape is (n_sessions, n_states, n_channels, n_channels)."""
-        return self.network.obs_model.session_parameters()[1].numpy()
+        return self.keras_model.obs_model.session_parameters()[1].numpy()
 
     def get_label_embeddings(self) -> dict:
         """Embedding weights of each session label.
@@ -198,7 +198,7 @@ class SessionMVNMixin(MVNMixin):
         """
         embeddings = {}
         for label in self.config.session_labels:
-            layer = self.network.obs_model.label_embeddings[label.name]
+            layer = self.keras_model.obs_model.label_embeddings[label.name]
             if label.label_type == "categorical":
                 embeddings[label.name] = layer.embeddings.numpy()
             else:
@@ -208,7 +208,7 @@ class SessionMVNMixin(MVNMixin):
     def get_session_embeddings(self) -> np.ndarray:
         """Embedding of each session (the sum of the embeddings of its labels).
         Shape is (n_sessions, embeddings_dim)."""
-        return self.network.obs_model.session_embeddings().numpy()
+        return self.keras_model.obs_model.session_embeddings().numpy()
 
     def set_embeddings(self, embeddings: dict) -> None:
         """Set the embeddings of categorical session labels and reset the model.
@@ -220,7 +220,7 @@ class SessionMVNMixin(MVNMixin):
             label name.
         """
         for name, value in embeddings.items():
-            layer = self.network.obs_model.label_embeddings[name].embedding_layer
+            layer = self.keras_model.obs_model.label_embeddings[name].embedding_layer
             layer.embeddings_initializer = tf.keras.initializers.Constant(
                 np.asarray(value, dtype=np.float32)
             )
@@ -249,7 +249,7 @@ class SessionMVNMixin(MVNMixin):
             for dataset in datasets
         ]
         n_channels = time_series[0].shape[1]
-        obs_model = self.network.obs_model
+        obs_model = self.keras_model.obs_model
 
         def set_magnitude(deviation_layer, static_deviation):
             mean = np.mean(static_deviation, axis=1)
@@ -288,7 +288,7 @@ class SessionMVNMixin(MVNMixin):
         self.reset()
 
     def _set_static_loss_scale(self, scale: float) -> None:
-        obs_model = self.network.obs_model
+        obs_model = self.keras_model.obs_model
         obs_model.kl_scale = scale
         for deviation in [obs_model.means_deviation, obs_model.covariances_deviation]:
             if deviation is not None:

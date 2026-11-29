@@ -22,7 +22,7 @@ from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.models.variational_base import (
     VariationalConfig,
     VariationalModelBase,
-    VariationalNetworkBase,
+    VariationalKerasModelBase,
 )
 from osl_dynamics.utils.progress import progress
 
@@ -114,8 +114,8 @@ class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
             raise ValueError("n_gumbel_annealing_epochs must be greater than zero.")
 
 
-class Network(VariationalNetworkBase):
-    """Keras network for DyNeStE.
+class KerasModel(VariationalKerasModelBase):
+    """Keras model for DyNeStE.
 
     The inference network infers the logits, :code:`theta`, of the posterior
     distribution of the states. During training, the model network predicts
@@ -191,7 +191,7 @@ class Model(MVNMixin, VariationalModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
 
     def _schedules(
         self,
@@ -228,7 +228,10 @@ class Model(MVNMixin, VariationalModelBase):
             )
         else:
             temperature = lambda epoch: config.initial_gumbel_temperature
-        values["gumbel_temperature"] = (self.network.gumbel_temperature, temperature)
+        values["gumbel_temperature"] = (
+            self.keras_model.gumbel_temperature,
+            temperature,
+        )
         return values
 
     def sample_alpha(
@@ -250,7 +253,7 @@ class Model(MVNMixin, VariationalModelBase):
             Sampled alpha. Shape is (n_samples, n_states).
         """
         n_states = self.config.n_states
-        temperature = tf.cast(self.network.gumbel_temperature, tf.float32)
+        temperature = tf.cast(self.keras_model.gumbel_temperature, tf.float32)
 
         # Gumbel noise used to sample the states
         gumbel_noise = tfp.distributions.Gumbel(loc=0, scale=1).sample(
@@ -272,7 +275,7 @@ class Model(MVNMixin, VariationalModelBase):
             trimmed_states = states[~np.all(states == 0, axis=1)][np.newaxis, :, :]
 
             # p(state_t | state_<t) = Cat(softmax(theta))
-            theta = self.network.model_rnn(trimmed_states)["theta"][0, -1]
+            theta = self.keras_model.model_rnn(trimmed_states)["theta"][0, -1]
 
             states = np.roll(states, -1, axis=0)
             states[-1] = tf.nn.softmax((theta + gumbel_noise[i]) / temperature, axis=-1)

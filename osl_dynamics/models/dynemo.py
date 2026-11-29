@@ -23,7 +23,7 @@ from osl_dynamics.models.variational_base import (
     AlphaTemperatureConfig,
     VariationalConfig,
     VariationalModelBase,
-    VariationalNetworkBase,
+    VariationalKerasModelBase,
 )
 from osl_dynamics.utils.progress import progress
 
@@ -64,8 +64,8 @@ class Config(
         self.validate_training_parameters()
 
 
-class Network(VariationalNetworkBase):
-    """Keras network for DyNeMo.
+class KerasModel(VariationalKerasModelBase):
+    """Keras model for DyNeMo.
 
     The inference network infers the posterior distribution of the logits,
     :code:`theta`, from the data. The mixing coefficients are
@@ -177,7 +177,7 @@ class Model(MVNMixin, VariationalModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
 
     _supports_nfindr_initialization = True
 
@@ -200,7 +200,7 @@ class Model(MVNMixin, VariationalModelBase):
             Sampled alpha. Shape is (n_samples, n_modes).
         """
         n_modes = self.config.n_modes
-        temperature = self.network.alpha_temperature.value()
+        temperature = self.keras_model.alpha_temperature.value()
 
         # Standard normal noise used to sample theta
         epsilon = np.random.normal(0, 1, [n_samples + 1, n_modes]).astype(np.float32)
@@ -215,7 +215,7 @@ class Model(MVNMixin, VariationalModelBase):
             trimmed_theta = theta[~np.all(theta == 0, axis=1)][np.newaxis, :, :]
 
             # p(theta_t | theta_<t) = N(mu, sigma)
-            prior = self.network.model_rnn(trimmed_theta)
+            prior = self.keras_model.model_rnn(trimmed_theta)
             mu = prior["mu"][0, -1]
             sigma = prior["sigma"][0, -1]
 

@@ -19,7 +19,7 @@ from osl_dynamics.models.configs import document_parameters
 from osl_dynamics.models.markov_base import (
     MarkovConfig,
     MarkovModelBase,
-    MarkovNetworkBase,
+    MarkovKerasModelBase,
 )
 
 
@@ -86,8 +86,8 @@ class Config(ConfigBase, MarkovConfig):
             raise ValueError("concentration_epsilon must be finite and positive.")
 
 
-class Network(MarkovNetworkBase):
-    """Keras network for HMM-Dirichlet.
+class KerasModel(MarkovKerasModelBase):
+    """Keras model for HMM-Dirichlet.
 
     Parameters
     ----------
@@ -120,17 +120,17 @@ class Model(MarkovModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
     _supports_feature_initialization = True
 
     @property
     def raw_sequence_length(self) -> int:
         """Number of samples in each sequence."""
-        return self.network.input_sequence_length
+        return self.keras_model.input_sequence_length
 
     def get_concentration(self) -> np.ndarray:
         """Concentrations. Shape is (n_states, n_channels)."""
-        return self.network.obs_model.concentration.value().numpy()
+        return self.keras_model.obs_model.concentration.value().numpy()
 
     def get_observation_model_parameters(self) -> np.ndarray:
         """Concentrations."""
@@ -149,7 +149,9 @@ class Model(MarkovModelBase):
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
-        self.network.obs_model.concentration.assign(concentration, update_initializer)
+        self.keras_model.obs_model.concentration.assign(
+            concentration, update_initializer
+        )
 
     def set_observation_model_parameters(
         self, concentration: np.ndarray, update_initializer: bool = True

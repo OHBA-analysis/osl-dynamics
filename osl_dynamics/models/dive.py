@@ -45,8 +45,8 @@ class Config(dynemo.Config, SessionConfig):
         self.validate_session_parameters()
 
 
-class Network(dynemo.Network):
-    """Keras network for DIVE.
+class KerasModel(dynemo.KerasModel):
+    """Keras model for DIVE.
 
     The observation model has session-specific means and covariances. The KL
     divergence of the magnitudes of the session deviations is added to the
@@ -83,6 +83,6 @@ class Model(SessionMVNMixin, VariationalModelBase):
     """
 
     config_type = Config
-    network_type = Network
+    keras_model_type = KerasModel
 
     _supports_nfindr_initialization = True
