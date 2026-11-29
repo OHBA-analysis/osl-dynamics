@@ -283,9 +283,7 @@ class CorrelationMatricesLayer(ParameterLayer):
             identity = np.broadcast_to(np.eye(m, dtype=np.float32), (n, m, m))
             kernel = self.bijector.inverse(identity)
             if learn:
-                kernel += initializers.TruncatedNormal(mean=0, stddev=0.1)(
-                    kernel.shape
-                )
+                kernel += initializers.TruncatedNormal(mean=0, stddev=0.1)(kernel.shape)
             return kernel
 
         super().__init__(
@@ -538,7 +536,9 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
         amplitude = self.amplitudes.value()
         variance = tf.nn.softplus(self.variances.value())
         oscillator = 0.5 * (amplitude**2) * tf.cos(2 * np.pi * frequency * self.tau)
-        covs = tf.linalg.LinearOperatorToeplitz(row=oscillator, col=oscillator).to_dense()
+        covs = tf.linalg.LinearOperatorToeplitz(
+            row=oscillator, col=oscillator
+        ).to_dense()
         covs = covs + tf.eye(self.m, batch_shape=[self.n]) * variance
         return ops.add_epsilon(covs, self.epsilon, diag=True)
 
@@ -761,7 +761,10 @@ class RNNLayer(layers.Layer):
         rnn_types = {"lstm": layers.LSTM, "gru": layers.GRU}
         if rnn_type not in rnn_types:
             raise NotImplementedError(rnn_type)
-        normalizations = {"layer": layers.LayerNormalization, "batch": layers.BatchNormalization}
+        normalizations = {
+            "layer": layers.LayerNormalization,
+            "batch": layers.BatchNormalization,
+        }
         if normalization is not None and normalization not in normalizations:
             raise NotImplementedError(normalization)
 
@@ -832,7 +835,10 @@ class MultiLayerPerceptronLayer(layers.Layer):
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
-        normalizations = {"layer": layers.LayerNormalization, "batch": layers.BatchNormalization}
+        normalizations = {
+            "layer": layers.LayerNormalization,
+            "batch": layers.BatchNormalization,
+        }
         self.regularizer = tf.keras.regularizers.get(regularizer)
         self.regularizer_factor = regularizer_factor
         self.regularizer_scale = 1.0
@@ -884,7 +890,9 @@ class EmbeddingLayer(layers.Layer):
         super().__init__(**kwargs)
         if unit_norm:
             output_dim = output_dim - 1
-        self.embedding_layer = layers.Embedding(input_dim=input_dim, output_dim=output_dim)
+        self.embedding_layer = layers.Embedding(
+            input_dim=input_dim, output_dim=output_dim
+        )
         self.unit_norm = unit_norm
 
     def _project(self, x: tf.Tensor) -> tf.Tensor:
@@ -966,9 +974,9 @@ class SessionDeviationLayer(layers.Layer):
         shape = (n_sessions, n_states, 1)
 
         def initializer(value):
-            return lambda: tfp.math.softplus_inverse(value) + initializers.TruncatedNormal(
-                mean=0.0, stddev=0.1
-            )(shape)
+            return lambda: tfp.math.softplus_inverse(
+                value
+            ) + initializers.TruncatedNormal(mean=0.0, stddev=0.1)(shape)
 
         self.magnitude_alpha = ParameterLayer(
             shape, initializer(1e-2), name="magnitude_alpha"
@@ -1021,8 +1029,12 @@ class SessionDeviationLayer(layers.Layer):
         decoded = self.decoder(concat_embeddings, training=training)
         deviation_map = self.map_normalization(self.map(decoded))
 
-        alpha = ops.add_epsilon(tf.nn.softplus(self.magnitude_alpha.value()), self.epsilon)
-        beta = ops.add_epsilon(tf.nn.softplus(self.magnitude_beta.value()), self.epsilon)
+        alpha = ops.add_epsilon(
+            tf.nn.softplus(self.magnitude_alpha.value()), self.epsilon
+        )
+        beta = ops.add_epsilon(
+            tf.nn.softplus(self.magnitude_beta.value()), self.epsilon
+        )
         model_beta = ops.add_epsilon(self.model_beta(decoded), self.epsilon)
         posterior = tfp.distributions.Gamma(concentration=alpha, rate=beta)
         prior = tfp.distributions.Exponential(rate=model_beta)
@@ -1103,7 +1115,12 @@ class SessionMVNLayer(layers.Layer):
         self.kl_scale = None
 
         self.means = VectorsLayer(
-            n_states, n_channels, learn_means, initial_means, means_regularizer, name="means"
+            n_states,
+            n_channels,
+            learn_means,
+            initial_means,
+            means_regularizer,
+            name="means",
         )
         self.covariances = CovarianceMatricesLayer(
             n_states,
@@ -1487,7 +1504,9 @@ class MarkovChainLayer(layers.Layer):
             elif n_states == 1:
                 initial_trans_prob = np.ones((1, 1))
             else:
-                initial_trans_prob = np.ones((n_states, n_states)) * 0.1 / (n_states - 1)
+                initial_trans_prob = (
+                    np.ones((n_states, n_states)) * 0.1 / (n_states - 1)
+                )
                 np.fill_diagonal(initial_trans_prob, 0.9)
         initial_trans_prob = _load(initial_trans_prob)
         if initial_trans_prob.shape != (n_states, n_states):
@@ -1683,10 +1702,10 @@ class MarkovChainLayer(layers.Layer):
         """
         initial_state_probs = self.initial_state_probs.numpy()
         trans_prob = self.trans_prob.numpy()
-        first_term = np.sum(xlogy(gamma[:, 0, :], initial_state_probs[None, ...]), axis=1)
-        remaining_terms = np.sum(
-            xlogy(xi, trans_prob[None, None, ...]), axis=(1, 2, 3)
+        first_term = np.sum(
+            xlogy(gamma[:, 0, :], initial_state_probs[None, ...]), axis=1
         )
+        remaining_terms = np.sum(xlogy(xi, trans_prob[None, None, ...]), axis=(1, 2, 3))
         return np.mean(first_term + remaining_terms)
 
     def log_evidence(self, log_likelihood: np.ndarray) -> np.ndarray:

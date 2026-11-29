@@ -14,6 +14,7 @@ from osl_dynamics.simulation import HMM
 from osl_dynamics.utils import array_ops
 from osl_dynamics.utils.progress import progress
 
+
 @dataclass
 class MarkovConfig:
     """Settings for a hidden Markov chain.
@@ -324,7 +325,9 @@ class MarkovModelBase(InitializationMixin, ModelBase):
         """State time course for initialization (stay_prob is ignored)."""
         return self.sample_state_time_course(n_samples)
 
-    def free_energy(self, dataset, concatenate: bool = True) -> Union[float, np.ndarray]:
+    def free_energy(
+        self, dataset, concatenate: bool = True
+    ) -> Union[float, np.ndarray]:
         r"""Variational free energy.
 
         .. math::

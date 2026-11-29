@@ -9,6 +9,7 @@ import tensorflow_probability as tfp
 
 from osl_dynamics.inference import tf_ops
 
+
 @tf.function
 def add_epsilon(A: tf.Tensor, epsilon: float, diag: bool = False) -> tf.Tensor:
     """Add epsilon.

@@ -73,7 +73,9 @@ class DiceCoefficientCallback(callbacks.Callback):
 
         dices = []
         for i in range(self.n_time_courses):
-            pmtc = modes.argmax_time_courses(tc[i], concatenate=True, n_modes=self.n_modes)
+            pmtc = modes.argmax_time_courses(
+                tc[i], concatenate=True, n_modes=self.n_modes
+            )
             pmtc, gttc = modes.match_modes(pmtc, self.gttc[i][: len(pmtc)])
             dices.append(metrics.dice_coefficient(pmtc, gttc))
 
@@ -83,6 +85,7 @@ class DiceCoefficientCallback(callbacks.Callback):
             for i, dice in enumerate(dices):
                 key = f"dice_{self.names[i]}" if self.names is not None else f"dice{i}"
                 logs[key] = dice
+
 
 class ScheduleCallback(callbacks.Callback):
     """Set values that change with the epoch at the start of each epoch.

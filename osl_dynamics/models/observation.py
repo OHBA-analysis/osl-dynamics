@@ -98,7 +98,9 @@ class MVNMixin:
 
         if self.config.learn_means:
             obs_model.means.regularizer = regularizers.MultivariateNormal(
-                np.zeros(n_channels, dtype=np.float32), np.diag((range_ / 2) ** 2), scale
+                np.zeros(n_channels, dtype=np.float32),
+                np.diag((range_ / 2) ** 2),
+                scale,
             )
 
         if self.config.learn_covariances and self._covariances_prior:

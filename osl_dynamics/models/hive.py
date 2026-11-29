@@ -125,7 +125,9 @@ class Network(MarkovNetworkBase):
         ll, _ = self._log_likelihood_and_kl(inputs, training)
         return ll
 
-    def _log_likelihood_and_kl(self, inputs: dict, training: bool) -> Tuple[tf.Tensor, list]:
+    def _log_likelihood_and_kl(
+        self, inputs: dict, training: bool
+    ) -> Tuple[tf.Tensor, list]:
         means, covariances, kl = self.obs_model.session_parameters(training=training)
         session_id = tf.cast(inputs["session_id"][:, 0], tf.int32)
         ll = ops.mvn_log_prob_per_state(

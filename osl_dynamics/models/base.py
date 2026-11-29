@@ -682,7 +682,9 @@ class ModelBase:
                 if isinstance(callback, ProgressBarCallback):
                     callback.close()
 
-        return {key: list(map(float, values)) for key, values in history.history.items()}
+        return {
+            key: list(map(float, values)) for key, values in history.history.items()
+        }
 
     def initialization(
         self, *args, method: Optional[str] = None, **kwargs

@@ -24,6 +24,7 @@ from osl_dynamics.utils.progress import progress
 
 _logger = logging.getLogger("osl-dynamics")
 
+
 @add_parameters
 @dataclass
 class Config(ConfigBase, VariationalConfig, RNNConfig):
@@ -196,7 +197,8 @@ class Network(VariationalNetworkBase):
         posterior = self.inference_rnn(x, training=training)
         if training:
             power_theta = ops.sample_normal(
-                posterior["power_mu"], ops.add_epsilon(posterior["power_sigma"], epsilon)
+                posterior["power_mu"],
+                ops.add_epsilon(posterior["power_sigma"], epsilon),
             )
             fc_theta = ops.sample_normal(
                 posterior["fc_mu"], ops.add_epsilon(posterior["fc_sigma"], epsilon)
@@ -428,7 +430,9 @@ class Model(VariationalModelBase):
 
         if self.config.learn_means:
             obs_model.means.regularizer = regularizers.MultivariateNormal(
-                np.zeros(n_channels, dtype=np.float32), np.diag((range_ / 2) ** 2), scale
+                np.zeros(n_channels, dtype=np.float32),
+                np.diag((range_ / 2) ** 2),
+                scale,
             )
 
         if self.config.learn_standard_deviations:
@@ -492,9 +496,12 @@ class Model(VariationalModelBase):
             power_theta = np.roll(power_theta, -1, axis=0)
             fc_theta = np.roll(fc_theta, -1, axis=0)
             power_theta[-1] = (
-                prior["power_mu"][0, -1] + prior["power_sigma"][0, -1] * power_epsilon[i]
+                prior["power_mu"][0, -1]
+                + prior["power_sigma"][0, -1] * power_epsilon[i]
             )
-            fc_theta[-1] = prior["fc_mu"][0, -1] + prior["fc_sigma"][0, -1] * fc_epsilon[i]
+            fc_theta[-1] = (
+                prior["fc_mu"][0, -1] + prior["fc_sigma"][0, -1] * fc_epsilon[i]
+            )
             alpha[i] = tf.nn.softmax(power_theta[-1], axis=-1)
             beta[i] = tf.nn.softmax(fc_theta[-1], axis=-1)
 

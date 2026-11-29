@@ -12,6 +12,7 @@ from osl_dynamics.models.configs import KLAnnealingConfig
 from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.progress import progress
 
+
 @dataclass
 class VariationalConfig(KLAnnealingConfig):
     """Settings for amortized variational inference.
@@ -101,9 +102,7 @@ class VariationalModelBase(InitializationMixin, ModelBase):
         return {
             "learning_rate": (
                 self.network.optimizer.learning_rate,
-                lambda epoch: schedules.learning_rate(
-                    epoch, initial, decay, start
-                ),
+                lambda epoch: schedules.learning_rate(epoch, initial, decay, start),
             ),
             "kl_factor": kl_schedule,
         }
@@ -217,7 +216,9 @@ class VariationalModelBase(InitializationMixin, ModelBase):
             ll_loss.append(outputs["ll_loss"])
             kl_loss.append(outputs["kl_loss"])
             weights.append(batch["data"].shape[0])
-        return np.average(ll_loss, weights=weights), np.average(kl_loss, weights=weights)
+        return np.average(ll_loss, weights=weights), np.average(
+            kl_loss, weights=weights
+        )
 
     def free_energy(
         self, dataset, concatenate: bool = True, verbose: int = 1

@@ -26,6 +26,7 @@ from osl_dynamics.models.variational_base import (
 )
 from osl_dynamics.utils.progress import progress
 
+
 @add_parameters
 @dataclass
 class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
