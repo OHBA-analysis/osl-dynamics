@@ -181,6 +181,7 @@ Code written for earlier versions may use names that no longer exist:
   - `fit(kl_annealing_callback=...)` → `fit(kl_annealing=...)`; DyNeStE `fit(gs_annealing_callback=...)` → `fit(gumbel_annealing=...)`.
   - `html_summary()`/`latex_summary()` → `summary_table("html")`/`summary_table("latex")`; `multistart_initialization` → `random_subset_initialization(take=1)`.
   - `osl_dynamics.models.hmm_poi` → `osl_dynamics.models.hmm_poisson`; `osl_dynamics.simulation.HMM_Poi` → `HMM_Poisson`.
+  - `train(data, n_init=..., stay_prob=...)` → `train(data, init_kwargs={...})`: options for the initialization method go in `init_kwargs`; other keyword arguments go to `fit` (all except `epochs` and the saving options are also passed to the initialization).
   - `osl_dynamics.models.mod_base`, `inf_mod_base` and `obs_mod` → `osl_dynamics.models.base`, `markov_base`, `variational_base` and `observation`; `osl_dynamics.inference.initializers` and `optimizers` are removed; `KLAnnealingCallback`, `EMADecayCallback` and `GumbelSoftmaxAnnealingCallback` are removed.
 - Config fields (old → new): `lr_decay` → `learning_rate_decay`, `loss_calc` → `loss_reduction`, `do_kl_annealing` → `kl_annealing`, `do_gs_annealing`/`gs_*`/`*_gs_temperature` → `gumbel_annealing`/`gumbel_*`/`*_gumbel_temperature`, `dev_*` → `deviation_*`, `n_corr_modes` → `n_correlation_modes`, `*stds*`/`*corrs*` → `*standard_deviations*`/`*correlations*`. `strategy` and `multiple_dynamics` are removed. Models saved with earlier versions can't be loaded.
 

@@ -85,6 +85,7 @@ class Model(MarkovModelBase):
 
     config_type = Config
     network_type = Network
+    _supports_feature_initialization = True
 
     def get_log_rates(self) -> np.ndarray:
         """Log-rates. Shape is (n_states, n_channels)."""
@@ -141,14 +142,6 @@ class Model(MarkovModelBase):
             Should we use this value when the model is reset?
         """
         self.set_log_rates(log_rates, update_initializer)
-
-    @property
-    def _min_window_samples(self) -> int:
-        return 2
-
-    @property
-    def _supports_feature_initialization(self) -> bool:
-        return True
 
     def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
         """Mean counts of each window."""

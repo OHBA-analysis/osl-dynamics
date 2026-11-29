@@ -321,9 +321,10 @@ class MarkovModelBase(InitializationMixin, ModelBase):
             )
         return HMM(trans_prob).generate_states(n_samples)
 
-    def _sample_state_time_course(self, n_samples: int, stay_prob=None):
-        """State time course for initialization (stay_prob is ignored)."""
-        return self.sample_state_time_course(n_samples)
+    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
+        """State labels sampled from the transition probability matrix
+        (:code:`stay_prob` is ignored)."""
+        return np.argmax(self.sample_state_time_course(n_samples), axis=1)
 
     def free_energy(
         self, dataset, concatenate: bool = True

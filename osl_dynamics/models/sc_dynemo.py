@@ -88,14 +88,8 @@ class Model(dynemo.Model):
     config_type = Config
     network_type = Network
     _covariances_prior = False
-
-    @property
-    def _supports_feature_initialization(self) -> bool:
-        return False
-
-    @property
-    def _supports_nfindr_initialization(self) -> bool:
-        return False
+    _supports_feature_initialization = False
+    _supports_nfindr_initialization = False
 
     def get_amplitudes(self) -> np.ndarray:
         """Oscillator amplitudes. Shape is (n_modes, 1)."""

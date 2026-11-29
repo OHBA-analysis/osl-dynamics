@@ -102,6 +102,4 @@ class Model(SessionMVNMixin, VariationalModelBase):
     config_type = Config
     network_type = Network
 
-    @property
-    def _supports_nfindr_initialization(self) -> bool:
-        return True
+    _supports_nfindr_initialization = True

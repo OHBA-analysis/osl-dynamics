@@ -148,6 +148,7 @@ class Model(MarkovModelBase):
 
     config_type = Config
     network_type = Network
+    _supports_feature_initialization = True
 
     @property
     def raw_sequence_length(self) -> int:
@@ -200,14 +201,10 @@ class Model(MarkovModelBase):
             + int(c.learn_initial_state_probs) * (c.n_states - 1)
         )
 
-    @property
-    def _supports_feature_initialization(self) -> bool:
-        return True
-
     def _sample_labels(self, n_samples, stay_prob):
         """Sample a state for each window and repeat it for its samples."""
         n_windows = n_samples // self.config.window_size
-        states = np.argmax(self._sample_state_time_course(n_windows, stay_prob), axis=1)
+        states = super()._sample_labels(n_windows, stay_prob)
         return np.repeat(states, self.config.window_size)
 
     def _window_features(self, windows):

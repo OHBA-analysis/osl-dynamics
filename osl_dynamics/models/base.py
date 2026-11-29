@@ -35,6 +35,9 @@ from osl_dynamics.utils.progress import progress
 
 _logger = logging.getLogger("osl-dynamics")
 
+# Arguments of fit that train does not pass to the initialization
+_FIT_ONLY_KWARGS = ("epochs", "save_best_after", "checkpoint_freq", "save_filepath")
+
 
 @dataclass
 class ConfigBase:
@@ -724,6 +727,7 @@ class ModelBase:
         training_data,
         best_of: Optional[int] = None,
         save_dir: Optional[str] = None,
+        init_kwargs: Optional[dict] = None,
         **kwargs,
     ) -> None:
         """Initialize and fit the model, keeping the best of several runs.
@@ -737,10 +741,20 @@ class ModelBase:
             Defaults to :code:`config.best_of`.
         save_dir : str, optional
             Directory to save each run to. If None, the runs are not saved.
+        init_kwargs : dict, optional
+            Keyword arguments for :code:`initialization`, e.g.
+            :code:`method`, :code:`n_init`, :code:`n_epochs` or
+            :code:`stay_prob`.
         **kwargs : keyword arguments
-            Keyword arguments for the initialization and fit methods.
+            Keyword arguments for :code:`fit`. All except :code:`epochs`,
+            :code:`save_best_after`, :code:`checkpoint_freq` and
+            :code:`save_filepath` are also passed to :code:`initialization`.
         """
         best_of = best_of or self.config.best_of
+        init_kwargs = {
+            **{k: v for k, v in kwargs.items() if k not in _FIT_ONLY_KWARGS},
+            **(init_kwargs or {}),
+        }
 
         best_fe = np.inf
         best_weights = None
@@ -751,7 +765,7 @@ class ModelBase:
                 _logger.info(f"Training run {run}")
 
             self.reset()
-            init_history = self.initialization(training_data, **kwargs)
+            init_history = self.initialization(training_data, **init_kwargs)
             history = self.fit(training_data, **kwargs)
 
             fe = self.free_energy(training_data)

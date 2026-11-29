@@ -1,7 +1,7 @@
 """Methods shared by models with the same observation model."""
 
 import logging
-from typing import Tuple
+from typing import List, Tuple
 
 import numpy as np
 
@@ -17,6 +17,9 @@ class MVNMixin:
 
     # Does set_regularizers set a prior on the covariances?
     _covariances_prior = True
+
+    # Can the initialization set the means and covariances from windows?
+    _supports_feature_initialization = True
 
     def get_means(self) -> np.ndarray:
         """Means. Shape is (n_states, n_channels)."""
@@ -71,6 +74,43 @@ class MVNMixin:
         """
         self.set_means(parameters[0], update_initializer)
         self.set_covariances(parameters[1], update_initializer)
+
+    @property
+    def _min_window_samples(self) -> int:
+        """A covariance needs more samples than channels."""
+        return 2 * self.config.n_channels
+
+    def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
+        """The mean (if means are learnt) and the upper triangle of the
+        covariance of each window."""
+        n_channels = self.config.n_channels
+        covariances = np.stack(
+            [
+                np.atleast_2d(np.cov(w, rowvar=False)).reshape(n_channels, n_channels)
+                for w in windows
+            ]
+        )
+        i, j = np.triu_indices(n_channels)
+        features = covariances[:, i, j]
+        if self.config.learn_means:
+            means = np.stack([np.mean(w, axis=0) for w in windows])
+            features = np.concatenate([means, features], axis=1)
+        return features
+
+    def _set_parameters_from_features(self, features: np.ndarray) -> None:
+        n_channels = self.config.n_channels
+        if self.config.learn_means:
+            means = features[:, :n_channels].astype(np.float32)
+            features = features[:, n_channels:]
+            self.set_means(means, update_initializer=True)
+        if self.config.learn_covariances:
+            i, j = np.triu_indices(n_channels)
+            covariances = np.zeros(
+                (features.shape[0], n_channels, n_channels), dtype=np.float32
+            )
+            covariances[:, i, j] = features
+            covariances[:, j, i] = features
+            self.set_covariances(covariances, update_initializer=True)
 
     def set_regularizers(self, training_data) -> None:
         """Set regularizers for the means and covariances from the data.

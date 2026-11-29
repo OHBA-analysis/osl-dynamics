@@ -1,31 +1,24 @@
 """Initialization of model parameters before the full training.
 
-Every initialization method trains a few candidate initializations for a
-short time and keeps the best. The multi-start loop
-(:meth:`InitializationMixin._run_multistart`) is shared by all models and
-a candidate is just a function that sets the initial parameters.
+Every initialization method trains a few candidates for a short time and
+keeps the one with the lowest loss (:meth:`InitializationMixin._run_multistart`).
+A candidate is a name, the dataset to train on and a function that sets its
+initial parameters (:code:`None` to start from the parameters given by
+:code:`reset()`). The methods are:
 
-A candidate's parameters are set from windows of data. A window is
-summarized by a feature vector (:meth:`InitializationMixin._window_features`)
-and a model knows how to set its parameters from one feature vector per
-state (:meth:`InitializationMixin._set_parameters_from_features`). For
-Gaussian observation models the features are the mean and the covariance.
-The candidate generators are:
+- :code:`random_subset`: starts from :code:`reset()`, trained on a random
+  subset of the data.
+- :code:`random_state_time_course`: each state's parameters are set from the
+  data assigned to it by a sampled state time course.
+- :code:`nfindr`: the mode covariances are set with :func:`nfindr_covariances`.
+- :code:`single_subject`: starts from :code:`reset()`, trained on one
+  subject.
 
-- :code:`random_subset`: the parameters from :code:`reset()`.
-- :code:`random_state_time_course`: each state's window is the data
-  assigned to it by a sampled state time course.
-
-:func:`nfindr_covariances` estimates starting covariances for a soft
-mixture of modes (used by :code:`nfindr_initialization`, for models that
-set :meth:`InitializationMixin._supports_nfindr_initialization`).
-
-Models customize the loop through hooks:
-
-- :meth:`InitializationMixin._restore_initialization`: how to load the
-  weights of the best candidate.
-- :meth:`InitializationMixin._sample_labels`: how to sample a state
-  assignment for the random state time course initialization.
+The random state time course initialization uses the hooks
+:meth:`~InitializationMixin._sample_labels`,
+:meth:`~InitializationMixin._window_features` and
+:meth:`~InitializationMixin._set_parameters_from_features`, which models
+with a supported observation model implement.
 """
 
 import logging
@@ -42,33 +35,37 @@ from osl_dynamics.utils.misc import listify
 _logger = logging.getLogger("osl-dynamics")
 
 # A candidate initialization: a name, the dataset to train on and a
-# function that sets the initial parameters (or None to keep the
-# parameters from reset())
+# function that sets the initial parameters (or None)
 Candidate = Tuple[str, tf.data.Dataset, Optional[Callable]]
 
 # Default number of batches the random state time course initialization
-# sets each candidate's parameters from (n_batches). A batch gives every
-# state thousands of samples, so a few batches are enough. Using more makes
-# every state closer to the average of the dataset, so the candidates
-# differ less, and using the whole dataset is slow.
+# sets each candidate's parameters from
 N_FEATURE_BATCHES = 20
 
 
 class InitializationMixin:
     """Initialization methods shared by all models.
 
-    Expects the class to provide :code:`config`, :code:`reset`, :code:`fit`,
-    :code:`get_weights`, :code:`set_weights` and :code:`make_dataset`.
+    Expects the class to provide :code:`config`, :code:`fit`,
+    :code:`get_weights`, :code:`set_weights`, :code:`reset` and
+    :code:`make_dataset`.
     """
+
+    # Can the parameters be set from window features?
+    _supports_feature_initialization = False
+
+    # Are the covariances at each time point a mixture of the mode
+    # covariances, which can be set with set_covariances?
+    _supports_nfindr_initialization = False
 
     # ------------------------------------------------------------------
     # Hooks
 
     def _restore_initialization(self, weights: list, setup) -> None:
-        """Load the weights of the best initialization.
+        """Load the weights of the best candidate.
 
-        The candidate's setup is run again so the weight initializers hold
-        the best candidate's parameters (a later reset() returns to them).
+        The candidate's setup is run again so a later :code:`reset()`
+        returns to its parameters.
         """
         self.reset()
         if setup is not None:
@@ -79,58 +76,35 @@ class InitializationMixin:
     def _n_states(self) -> int:
         return getattr(self.config, "n_states", None) or self.config.n_modes
 
-    def _sample_state_time_course(self, n_samples: int, stay_prob: float):
-        """Sample a state time course to initialize from.
+    @property
+    def _min_window_samples(self) -> int:
+        """Fewest samples a state needs to estimate its parameters."""
+        return 2
+
+    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
+        """Sample a state label for each sample.
+
+        The labels come from a Markov chain with :code:`stay_prob` on the
+        diagonal of the transition probability matrix and uniform
+        probabilities elsewhere.
 
         Parameters
         ----------
         n_samples : int
             Number of samples.
         stay_prob : float
-            Stay probability (diagonal for the transition probability
-            matrix). Other states have uniform probability.
+            Stay probability.
 
         Returns
         -------
-        stc : np.ndarray
-            State time course with shape (n_samples, n_states).
+        labels : np.ndarray
+            State labels. Shape is (n_samples,).
         """
         sim = HMM(trans_prob="uniform", stay_prob=stay_prob, n_states=self._n_states)
-        return sim.generate_states(n_samples)
-
-    @property
-    def _supports_feature_initialization(self) -> bool:
-        """Can this model set its parameters from window features?"""
-        return hasattr(self, "set_covariances")
-
-    @property
-    def _supports_nfindr_initialization(self) -> bool:
-        """Are the covariances at each time point a mixture of the mode
-        covariances, which can be set directly?"""
-        return False
-
-    def _set_nfindr_covariances(self, covariances: np.ndarray) -> None:
-        """Set the mode covariances found with N-FINDR."""
-        self.set_covariances(covariances)
-
-    @property
-    def _min_window_samples(self) -> int:
-        """Fewest samples a window needs for its features to be meaningful.
-
-        For a Gaussian observation model the covariance needs more samples
-        than channels.
-        """
-        return 2 * self.config.n_channels
-
-    def _sample_labels(self, n_samples: int, stay_prob: float) -> np.ndarray:
-        """Sample a state label for each sample."""
-        return np.argmax(self._sample_state_time_course(n_samples, stay_prob), axis=1)
+        return np.argmax(sim.generate_states(n_samples), axis=1)
 
     def _window_features(self, windows: List[np.ndarray]) -> np.ndarray:
         """Summarize windows of data as feature vectors.
-
-        For Gaussian observation models: the mean (if means are learnt)
-        and the upper triangle of the covariance.
 
         Parameters
         ----------
@@ -142,22 +116,7 @@ class InitializationMixin:
         features : np.ndarray
             Shape is (n_windows, n_features).
         """
-        n_channels = self.config.n_channels
-        for window in windows:
-            if window.shape[0] < 2:
-                raise ValueError("A window must have at least two samples.")
-        means = np.stack([np.mean(w, axis=0) for w in windows])
-        covariances = np.stack(
-            [
-                np.atleast_2d(np.cov(w, rowvar=False)).reshape(n_channels, n_channels)
-                for w in windows
-            ]
-        )
-        i, j = np.triu_indices(n_channels)
-        features = covariances[:, i, j]
-        if getattr(self.config, "learn_means", False):
-            features = np.concatenate([means, features], axis=1)
-        return features
+        raise NotImplementedError
 
     def _set_parameters_from_features(self, features: np.ndarray) -> None:
         """Set the observation model from one feature vector per state.
@@ -167,29 +126,23 @@ class InitializationMixin:
         features : np.ndarray
             Shape is (n_states, n_features), see :meth:`_window_features`.
         """
-        n_channels = self.config.n_channels
-        if not hasattr(self, "set_covariances"):
-            raise NotImplementedError(
-                f"{self.config.model_name} does not support this initialization "
-                "method."
-            )
-        if getattr(self.config, "learn_means", False):
-            means = features[:, :n_channels].astype(np.float32)
-            features = features[:, n_channels:]
-            self.set_means(means, update_initializer=True)
-        if self.config.learn_covariances:
-            i, j = np.triu_indices(n_channels)
-            covariances = np.zeros(
-                (features.shape[0], n_channels, n_channels), dtype=np.float32
-            )
-            covariances[:, i, j] = features
-            covariances[:, j, i] = features
-            self.set_covariances(covariances, update_initializer=True)
+        raise NotImplementedError
 
     # ------------------------------------------------------------------
     # Multi-start loop
 
-    def _initialization_settings(self, n_epochs, n_init, take):
+    def _check_supported(self, supported: bool, method: str) -> None:
+        if not supported:
+            raise NotImplementedError(
+                f"{self.config.model_name} does not support {method} initialization."
+            )
+
+    def _initialization_settings(
+        self,
+        n_epochs: Optional[int],
+        n_init: Optional[int],
+        take: Optional[float],
+    ) -> Tuple[int, int, float]:
         """Fill in settings from the config. n_init=0 skips the
         initialization, so only None takes the config value."""
         return (
@@ -198,23 +151,24 @@ class InitializationMixin:
             take or self.config.init_take,
         )
 
-    def _subset(self, training_dataset, take: Optional[float]):
-        """A random fraction of the batches in a dataset."""
+    def _initialization_dataset(
+        self, training_data, take: Optional[float]
+    ) -> tf.data.Dataset:
+        """Shuffled training dataset, with a random fraction of the batches
+        if :code:`take < 1`."""
+        dataset = self.make_dataset(training_data, shuffle=True, concatenate=True)
         if take is None or take >= 1:
-            return training_dataset
-        n_total_batches = dtf.get_n_batches(training_dataset)
+            return dataset
+        n_total_batches = dtf.get_n_batches(dataset)
         n_take = max(round(n_total_batches * take), 1)
         _logger.info(f"Using {n_take} out of {n_total_batches} batches")
-        return training_dataset.take(n_take)
+        return dataset.take(n_take)
 
     def _run_multistart(
-        self,
-        candidates: List[Candidate],
-        n_epochs: int,
-        **kwargs,
+        self, candidates: List[Candidate], n_epochs: int, **kwargs
     ) -> dict:
-        """Train each candidate initialization and keep the best (lowest
-        training loss in the last epoch).
+        """Train each candidate and keep the best (lowest training loss in
+        the last epoch).
 
         Parameters
         ----------
@@ -224,12 +178,12 @@ class InitializationMixin:
         n_epochs : int
             Number of epochs to train each candidate.
         kwargs : keyword arguments, optional
-            Keyword arguments for the fit method.
+            Keyword arguments for :code:`fit`.
 
         Returns
         -------
         history : dict
-            The training history of the best initialization.
+            The training history of the best candidate.
         """
         # One progress bar for each candidate
         verbose = kwargs.pop("verbose", 1)
@@ -272,109 +226,10 @@ class InitializationMixin:
             raise ValueError("No valid initializations were found.")
 
         _logger.info(f"Using initialization {best_name} (loss={best_score:.4g})")
+
         self._restore_initialization(best_weights, best_setup)
 
         return best_history
-
-    def _multistart(
-        self,
-        name: str,
-        training_data,
-        make_candidates: Callable,
-        n_epochs: Optional[int],
-        n_init: Optional[int],
-        take: Optional[float],
-        kwargs: dict,
-        uses_features: bool = False,
-    ) -> Optional[dict]:
-        """Common wrapper for the public initialization methods.
-
-        Parameters
-        ----------
-        name : str
-            Name of the method for logging.
-        training_data : tf.data.Dataset or osl_dynamics.data.Data
-            Dataset to use for training.
-        make_candidates : callable
-            Called with (training_dataset, n_init) and returns the list of
-            candidates to train.
-        n_epochs, n_init, take : optional
-            Settings, filled in from the config if :code:`None`.
-        kwargs : dict
-            Keyword arguments for :code:`fit`.
-        uses_features : bool, optional
-            Does the method set parameters from window features? If so
-            the model must support that.
-
-        Returns
-        -------
-        history : dict
-            The training history of the best initialization.
-        """
-        if uses_features and not self._supports_feature_initialization:
-            raise NotImplementedError(
-                f"{self.config.model_name} does not support {name.lower()} "
-                "initialization."
-            )
-        n_epochs, n_init, take = self._initialization_settings(n_epochs, n_init, take)
-        if not n_init:
-            _logger.info(
-                "Number of initializations was set to zero. Skipping initialization."
-            )
-            return
-
-        _logger.info(f"{name} initialization")
-        training_dataset = self.make_dataset(
-            training_data, shuffle=True, concatenate=True
-        )
-        subset = self._subset(training_dataset, take)
-
-        candidates = make_candidates(subset, n_init)
-        candidates = [(name_, subset, setup) for name_, setup in candidates]
-
-        return self._run_multistart(candidates, n_epochs, **kwargs)
-
-    # ------------------------------------------------------------------
-    # Building candidates from windows
-
-    def _state_time_course_features(
-        self, dataset, stay_prob: float, n_batches: Optional[int]
-    ) -> np.ndarray:
-        """Features of the data a sampled state time course assigns to
-        each state.
-
-        A state time course is sampled for each batch and the samples
-        assigned to each state are pooled over batches before the features
-        are calculated.
-
-        Parameters
-        ----------
-        dataset : tf.data.Dataset
-            Shuffled dataset to take batches from.
-        stay_prob : float
-            Stay probability of the sampled state time course.
-        n_batches : int
-            Number of batches to use, :code:`None` for the whole dataset.
-        """
-        n_states = self._n_states
-        if n_batches is not None:
-            dataset = dataset.take(n_batches)
-        samples = [[] for _ in range(n_states)]
-        for batch in dataset:
-            data = np.concatenate(batch["data"])
-            labels = self._sample_labels(data.shape[0], stay_prob)
-            for k in range(n_states):
-                samples[k].append(data[labels == k])
-        windows = [np.concatenate(s) if s else np.empty((0, 1)) for s in samples]
-        n_samples = min(w.shape[0] for w in windows)
-        if n_samples < self._min_window_samples:
-            raise ValueError(
-                f"A state was assigned {n_samples} samples, fewer than the "
-                f"{self._min_window_samples} needed to estimate its parameters "
-                f"with {self.config.n_channels} channels. Increase n_batches, "
-                "batch_size or sequence_length."
-            )
-        return self._window_features(windows)
 
     # ------------------------------------------------------------------
     # Public methods
@@ -415,39 +270,14 @@ class InitializationMixin:
         history : dict
             The training history of the best initialization.
         """
+        n_epochs, n_init, take = self._initialization_settings(n_epochs, n_init, take)
+        if not n_init:
+            return _skip_initialization()
 
-        def make_candidates(dataset, n_init):
-            return [(str(n), None) for n in range(n_init)]
-
-        return self._multistart(
-            "Random subset",
-            training_data,
-            make_candidates,
-            n_epochs,
-            n_init,
-            take,
-            kwargs,
-        )
-
-    def multistart_initialization(
-        self,
-        training_data,
-        n_epochs: Optional[int] = None,
-        n_init: Optional[int] = None,
-        **kwargs,
-    ) -> Optional[dict]:
-        """Multi-start initialization.
-
-        Wrapper for :code:`random_subset_initialization` with :code:`take=1`.
-
-        Returns
-        -------
-        history : dict
-            The training history of the best initialization.
-        """
-        return self.random_subset_initialization(
-            training_data, n_epochs, n_init, take=1, **kwargs
-        )
+        _logger.info("Random subset initialization")
+        dataset = self._initialization_dataset(training_data, take)
+        candidates = [(str(n), dataset, None) for n in range(n_init)]
+        return self._run_multistart(candidates, n_epochs, **kwargs)
 
     def random_state_time_course_initialization(
         self,
@@ -482,8 +312,8 @@ class InitializationMixin:
         stay_prob : float, optional
             Stay probability (diagonal for the transition probability
             matrix). Other states have uniform probability. Ignored by
-            models that learn a transition probability matrix, which
-            sample from their initial matrix.
+            HMM-family models, which sample the state time course from
+            their current transition probability matrix.
         n_batches : int, optional
             Number of batches used to set each candidate's initial
             parameters, :code:`None` for the whole dataset. A batch gives
@@ -502,28 +332,21 @@ class InitializationMixin:
         history : dict
             The training history of the best initialization.
         """
-
-        def make_candidates(dataset, n_init):
-            candidates = []
-            for n in range(n_init):
-                features = self._state_time_course_features(
-                    dataset, stay_prob, n_batches
-                )
-                candidates.append(
-                    (str(n), lambda f=features: self._set_parameters_from_features(f))
-                )
-            return candidates
-
-        return self._multistart(
-            "Random state time course",
-            training_data,
-            make_candidates,
-            n_epochs,
-            n_init,
-            take,
-            kwargs,
-            uses_features=True,
+        self._check_supported(
+            self._supports_feature_initialization, "random state time course"
         )
+        n_epochs, n_init, take = self._initialization_settings(n_epochs, n_init, take)
+        if not n_init:
+            return _skip_initialization()
+
+        _logger.info("Random state time course initialization")
+        dataset = self._initialization_dataset(training_data, take)
+        candidates = []
+        for n in range(n_init):
+            features = self._state_time_course_features(dataset, stay_prob, n_batches)
+            setup = lambda f=features: self._set_parameters_from_features(f)
+            candidates.append((str(n), dataset, setup))
+        return self._run_multistart(candidates, n_epochs, **kwargs)
 
     def set_random_state_time_course_initialization(
         self,
@@ -539,15 +362,64 @@ class InitializationMixin:
             Training data, shuffled.
         stay_prob : float, optional
             Stay probability (diagonal for the transition probability
-            matrix). Other states have uniform probability.
+            matrix). Other states have uniform probability. Ignored by
+            HMM-family models, which sample the state time course from
+            their current transition probability matrix.
         n_batches : int, optional
             Number of batches to use, :code:`None` for the whole dataset.
         """
+        self._check_supported(
+            self._supports_feature_initialization, "random state time course"
+        )
         _logger.info("Setting parameters from a random state time course")
         features = self._state_time_course_features(
             training_dataset, stay_prob, n_batches
         )
         self._set_parameters_from_features(features)
+
+    def _state_time_course_features(
+        self, dataset, stay_prob: float, n_batches: Optional[int]
+    ) -> np.ndarray:
+        """Features of the data a sampled state time course assigns to
+        each state.
+
+        A state time course is sampled for each batch and the samples
+        assigned to each state are pooled over batches before the features
+        are calculated.
+
+        Parameters
+        ----------
+        dataset : tf.data.Dataset
+            Shuffled dataset to take batches from.
+        stay_prob : float
+            Stay probability of the sampled state time course.
+        n_batches : int
+            Number of batches to use, :code:`None` for the whole dataset.
+
+        Returns
+        -------
+        features : np.ndarray
+            Shape is (n_states, n_features).
+        """
+        n_states = self._n_states
+        if n_batches is not None:
+            dataset = dataset.take(n_batches)
+        samples = [[] for _ in range(n_states)]
+        for batch in dataset:
+            data = np.concatenate(batch["data"])
+            labels = self._sample_labels(data.shape[0], stay_prob)
+            for k in range(n_states):
+                samples[k].append(data[labels == k])
+        windows = [np.concatenate(s) if s else np.empty((0, 1)) for s in samples]
+        n_samples = min(w.shape[0] for w in windows)
+        if n_samples < self._min_window_samples:
+            raise ValueError(
+                f"A state was assigned {n_samples} samples, fewer than the "
+                f"{self._min_window_samples} needed to estimate its parameters "
+                f"with {self.config.n_channels} channels. Increase n_batches, "
+                "batch_size or sequence_length."
+            )
+        return self._window_features(windows)
 
     def nfindr_initialization(
         self,
@@ -614,10 +486,7 @@ class InitializationMixin:
         history : dict
             The training history of the best initialization.
         """
-        if not self._supports_nfindr_initialization:
-            raise NotImplementedError(
-                f"{self.config.model_name} does not support N-FINDR initialization."
-            )
+        self._check_supported(self._supports_nfindr_initialization, "N-FINDR")
         if (
             not self.config.learn_covariances
             or self.config.initial_covariances is not None
@@ -635,35 +504,28 @@ class InitializationMixin:
                 "not initialized."
             )
 
-        def make_candidates(dataset, n_init):
-            _logger.info("Setting covariances with N-FINDR")
-            if n_batches is not None:
-                dataset = dataset.take(n_batches)
-            sequences = [x for batch in dataset for x in batch["data"].numpy()]
-            covariances = nfindr_covariances(
-                sequences,
-                self._n_states,
-                window_length=window_length,
-                n_restarts=n_restarts,
-                random_seed=np.random.randint(2**31 - 1),
-            )
+        n_epochs, n_init, take = self._initialization_settings(n_epochs, n_init, take)
+        if not n_init:
+            return _skip_initialization()
 
-            # Every candidate starts from the N-FINDR covariances, so they
-            # only differ in the other weights and the order of the batches
-            def setup():
-                self._set_nfindr_covariances(covariances)
-
-            return [(str(n), setup) for n in range(n_init)]
-
-        return self._multistart(
-            "N-FINDR",
-            training_data,
-            make_candidates,
-            n_epochs,
-            n_init,
-            take,
-            kwargs,
+        _logger.info("N-FINDR initialization")
+        dataset = self._initialization_dataset(training_data, take)
+        _logger.info("Setting covariances with N-FINDR")
+        windows_dataset = dataset if n_batches is None else dataset.take(n_batches)
+        sequences = [x for batch in windows_dataset for x in batch["data"].numpy()]
+        covariances = nfindr_covariances(
+            sequences,
+            self._n_states,
+            window_length=window_length,
+            n_restarts=n_restarts,
+            random_seed=np.random.randint(2**31 - 1),
         )
+
+        # Every candidate starts from the N-FINDR covariances, so they only
+        # differ in the other weights and the order of the batches
+        setup = lambda: self.set_covariances(covariances)
+        candidates = [(str(n), dataset, setup) for n in range(n_init)]
+        return self._run_multistart(candidates, n_epochs, **kwargs)
 
     def single_subject_initialization(
         self,
@@ -698,10 +560,7 @@ class InitializationMixin:
         """
         n_epochs, n_init, _ = self._initialization_settings(n_epochs, n_init, None)
         if not n_init:
-            _logger.info(
-                "Number of initializations was set to zero. Skipping initialization."
-            )
-            return
+            return _skip_initialization()
 
         _logger.info("Single subject initialization")
         datasets = self.make_dataset(training_data, shuffle=True)
@@ -712,8 +571,11 @@ class InitializationMixin:
         # Pick n_init subjects at random
         subjects = np.random.choice(len(datasets), n_init, replace=False)
         candidates = [(f"subject {s}", datasets[s], None) for s in subjects]
-
         return self._run_multistart(candidates, n_epochs, **kwargs)
+
+
+def _skip_initialization() -> None:
+    _logger.info("Number of initializations was set to zero. Skipping initialization.")
 
 
 def nfindr_covariances(
