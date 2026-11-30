@@ -14,12 +14,15 @@ from osl_dynamics.data import TrainingData
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import ops, regularizers
 from osl_dynamics.inference.layers import MultiDynamicMVNLayer, RNNLayer
-from osl_dynamics.models.base import ConfigBase
-from osl_dynamics.models.configs import RNNConfig, document_parameters
-from osl_dynamics.models.variational_base import (
+from osl_dynamics.models.configs import (
+    ConfigBase,
+    RNNConfig,
     VariationalConfig,
-    VariationalModelBase,
+    document_parameters,
+)
+from osl_dynamics.models.variational_base import (
     VariationalKerasModelBase,
+    VariationalModelBase,
 )
 from osl_dynamics.utils.progress import progress
 
@@ -98,7 +101,6 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
     init_method: str = "random_subset"
     n_init: int = 5
     n_init_epochs: int = 2
-    init_take: float = 1.0
 
     def __post_init__(self) -> None:
         self.load_arrays()

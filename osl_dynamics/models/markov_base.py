@@ -1,6 +1,5 @@
 """Base classes for models with a hidden Markov chain."""
 
-from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Tuple, Union
 
 import numpy as np
@@ -9,85 +8,14 @@ import tensorflow as tf
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MarkovChainLayer
-from osl_dynamics.models.base import ModelBase, KerasModelBase
+from osl_dynamics.models.base import (
+    KerasModelBase,
+    ModelBase,
+)
+from osl_dynamics.models.configs import MarkovConfig
 from osl_dynamics.simulation import HMM
 from osl_dynamics.utils import array_ops
 from osl_dynamics.utils.progress import progress
-
-
-@dataclass
-class MarkovConfig:
-    """Settings for a hidden Markov chain.
-
-    Parameters
-    ----------
-    initial_trans_prob : np.ndarray or str, optional
-        Initialization for the transition probability matrix.
-        A str is a path to a :code:`.npy` file.
-    learn_trans_prob : bool, optional
-        Should we update the transition probability matrix?
-    trans_prob_prior : np.ndarray or str, optional
-        Dirichlet prior for the transition probability matrix. Each row is
-        the alpha parameters of the Dirichlet distribution.
-        A str is a path to a :code:`.npy` file.
-    trans_prob_update_delay : float, optional
-        The transition probability matrix is updated with
-        :code:`trans_prob = (1 - rho) * trans_prob + rho * estimate`, where
-        :code:`rho = (100 * epoch / n_epochs + 1 + trans_prob_update_delay)
-        ** -trans_prob_update_forget`. This is the delay parameter.
-    trans_prob_update_forget : float, optional
-        Forget parameter for the update of the transition probability matrix.
-    initial_state_probs : np.ndarray or str, optional
-        State probabilities at :code:`time=0`.
-        A str is a path to a :code:`.npy` file.
-    learn_initial_state_probs : bool, optional
-        Should we update the initial state probabilities?
-    baum_welch_implementation : str, optional
-        Implementation of the Baum-Welch algorithm. Either :code:`'log'` or
-        :code:`'rescale'`.
-    """
-
-    initial_trans_prob: np.ndarray = None
-    learn_trans_prob: bool = True
-    trans_prob_prior: np.ndarray = None
-    trans_prob_update_delay: float = 5
-    trans_prob_update_forget: float = 0.7
-
-    initial_state_probs: np.ndarray = None
-    learn_initial_state_probs: bool = True
-
-    baum_welch_implementation: str = "log"
-
-    def validate_markov_parameters(self) -> None:
-        if self.initial_trans_prob is not None:
-            if (
-                not isinstance(self.initial_trans_prob, np.ndarray)
-                or self.initial_trans_prob.ndim != 2
-            ):
-                raise ValueError("initial_trans_prob must be a 2D numpy array.")
-
-            if not all(np.isclose(np.sum(self.initial_trans_prob, axis=1), 1)):
-                raise ValueError("rows of initial_trans_prob must sum to one.")
-
-        if self.trans_prob_prior is not None:
-            if (
-                not isinstance(self.trans_prob_prior, np.ndarray)
-                or self.trans_prob_prior.ndim != 2
-            ):
-                raise ValueError("trans_prob_prior must be a 2D numpy array.")
-
-        if self.initial_state_probs is not None:
-            if (
-                not isinstance(self.initial_state_probs, np.ndarray)
-                or self.initial_state_probs.ndim != 1
-            ):
-                raise ValueError("initial_state_probs must be a 1D numpy array.")
-
-            if not np.isclose(np.sum(self.initial_state_probs), 1):
-                raise ValueError("initial_state_probs must sum to one.")
-
-        if self.baum_welch_implementation not in ["log", "rescale"]:
-            raise ValueError("baum_welch_implementation must be 'log' or 'rescale'.")
 
 
 class MarkovKerasModelBase(KerasModelBase):

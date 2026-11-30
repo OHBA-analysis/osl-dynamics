@@ -12,19 +12,19 @@ import tensorflow as tf
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import MixtureMVNLayer, ParameterLayer, RNNLayer
-from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
+    AlphaTemperatureConfig,
+    ConfigBase,
     MVNConfig,
     RNNConfig,
+    VariationalConfig,
     document_parameters,
 )
-from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.models.variational_base import (
-    AlphaTemperatureConfig,
-    VariationalConfig,
-    VariationalModelBase,
     VariationalKerasModelBase,
+    VariationalModelBase,
 )
+from osl_dynamics.models.observation import MVNMixin
 from osl_dynamics.utils.progress import progress
 
 
@@ -53,7 +53,6 @@ class Config(
     init_method: str = "random_subset"
     n_init: int = 5
     n_init_epochs: int = 2
-    init_take: float = 1.0
 
     def __post_init__(self) -> None:
         self.load_arrays()

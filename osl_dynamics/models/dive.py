@@ -16,9 +16,7 @@ from osl_dynamics.models.configs import (
     document_parameters,
 )
 from osl_dynamics.models.observation import SessionMVNMixin
-from osl_dynamics.models.variational_base import (
-    VariationalModelBase,
-)
+from osl_dynamics.models.variational_base import VariationalModelBase
 
 
 @document_parameters

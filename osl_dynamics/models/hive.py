@@ -10,17 +10,17 @@ import tensorflow as tf
 
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import SessionMVNLayer
-from osl_dynamics.models.base import ConfigBase
 from osl_dynamics.models.configs import (
+    ConfigBase,
     KLAnnealingConfig,
     MVNConfig,
+    MarkovConfig,
     SessionConfig,
     document_parameters,
 )
 from osl_dynamics.models.markov_base import (
-    MarkovConfig,
-    MarkovModelBase,
     MarkovKerasModelBase,
+    MarkovModelBase,
 )
 from osl_dynamics.models.observation import SessionMVNMixin
 
@@ -48,7 +48,6 @@ class Config(ConfigBase, MarkovConfig, KLAnnealingConfig, SessionConfig, MVNConf
     init_method: str = "random_state_time_course"
     n_init: int = 3
     n_init_epochs: int = 1
-    init_take: float = 1.0
 
     def __post_init__(self) -> None:
         self.load_arrays()

@@ -10,7 +10,8 @@ Code structure
 Each model is built from three parts:
 
 - ``Config``: a dataclass with the settings. It combines groups of settings
-  shared by several models (:py:mod:`~osl_dynamics.models.configs`).
+  shared by several models, which are all in
+  :py:mod:`~osl_dynamics.models.configs`.
 - ``KerasModel``: a Keras model whose layers (attributes such as ``obs_model``,
   ``markov_chain``, ``inference_rnn`` and ``model_rnn``) are built from the
   config. Its ``call`` method returns the loss terms (``ll_loss`` and, for
@@ -20,8 +21,8 @@ Each model is built from three parts:
 
 The base classes are:
 
-- :py:mod:`~osl_dynamics.models.base`: ``ConfigBase``, ``KerasModelBase``
-  (training step) and ``ModelBase`` (``fit``, ``train``, ``freeze``,
+- :py:mod:`~osl_dynamics.models.base`: ``KerasModelBase`` (training step)
+  and ``ModelBase`` (``fit``, ``train``, ``freeze``,
   ``save``/``load``, etc.).
 - :py:mod:`~osl_dynamics.models.markov_base`: models with a hidden Markov
   chain (HMM, HMM-Poisson, HMM-Dirichlet, HIVE). The posterior of the states
@@ -137,6 +138,7 @@ try:
         dyneste,
         hmm_dirichlet,
     )
+    from osl_dynamics.models.base import ModelBase
 except ImportError as error:
     _package = _missing_tensorflow_package(error)
     if _package is None:
@@ -160,7 +162,7 @@ models = {
 from osl_dynamics.utils import misc
 
 
-def load(dirname, single_gpu=True):
+def load(dirname: str, single_gpu: bool = True) -> ModelBase:
     """Load model.
 
     Parameters
@@ -172,7 +174,7 @@ def load(dirname, single_gpu=True):
 
     Returns
     -------
-    model : osl-dynamics model
+    model : osl_dynamics.models.base.ModelBase
         Model object.
     """
     with open(f"{dirname}/config.yml", "r") as file:

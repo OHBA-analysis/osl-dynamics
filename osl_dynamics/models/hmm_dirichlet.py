@@ -14,12 +14,14 @@ from scipy.optimize import minimize
 from scipy.special import digamma, gammaln
 
 from osl_dynamics.inference.layers import DirichletLayer
-from osl_dynamics.models.base import ConfigBase
-from osl_dynamics.models.configs import document_parameters
-from osl_dynamics.models.markov_base import (
+from osl_dynamics.models.configs import (
+    ConfigBase,
     MarkovConfig,
-    MarkovModelBase,
+    document_parameters,
+)
+from osl_dynamics.models.markov_base import (
     MarkovKerasModelBase,
+    MarkovModelBase,
 )
 
 
@@ -60,7 +62,6 @@ class Config(ConfigBase, MarkovConfig):
     init_method: str = "random_subset"
     n_init: int = 3
     n_init_epochs: int = 1
-    init_take: float = 1.0
 
     def __post_init__(self) -> None:
         self.load_arrays()

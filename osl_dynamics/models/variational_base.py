@@ -1,56 +1,16 @@
 """Base classes for models trained with amortized variational inference."""
 
-from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Tuple, Union
 
 import numpy as np
 import tensorflow as tf
 
 from osl_dynamics.data import TrainingData
-from osl_dynamics.models.base import ModelBase, KerasModelBase
-from osl_dynamics.models.configs import KLAnnealingConfig
+from osl_dynamics.models.base import (
+    KerasModelBase,
+    ModelBase,
+)
 from osl_dynamics.utils.progress import progress
-
-
-@dataclass
-class VariationalConfig(KLAnnealingConfig):
-    """Settings for amortized variational inference.
-
-    Parameters
-    ----------
-    theta_std_epsilon : float, optional
-        Value added to the standard deviation of the distributions of
-        :code:`theta`.
-    """
-
-    theta_std_epsilon: float = 1e-6
-
-
-@dataclass
-class AlphaTemperatureConfig:
-    """Settings for the softmax temperature of :code:`alpha`.
-
-    Parameters
-    ----------
-    learn_alpha_temperature : bool, optional
-        Should we learn the temperature of the softmax that calculates
-        :code:`alpha` from :code:`theta`?
-    initial_alpha_temperature : float, optional
-        Initial value of the temperature.
-    """
-
-    learn_alpha_temperature: bool = False
-    initial_alpha_temperature: float = 1.0
-
-    def validate_alpha_parameters(self) -> None:
-        if self.learn_alpha_temperature is None:
-            self.learn_alpha_temperature = False
-
-        if self.initial_alpha_temperature is None:
-            self.initial_alpha_temperature = 1.0
-
-        if self.initial_alpha_temperature <= 0:
-            raise ValueError("initial_alpha_temperature must be greater than zero.")
 
 
 class VariationalKerasModelBase(KerasModelBase):

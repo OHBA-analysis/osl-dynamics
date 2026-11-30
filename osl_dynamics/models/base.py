@@ -7,7 +7,6 @@ import re
 import uuid
 import warnings
 from contextlib import contextmanager
-from dataclasses import dataclass, fields
 from io import StringIO
 from typing import Callable, Dict, Generator, List, Optional, Tuple, Union
 
@@ -30,6 +29,7 @@ from osl_dynamics.inference.callbacks import (
     latest_checkpoint,
 )
 from osl_dynamics.inference.layers import MarkovChainLayer, ParameterLayer
+from osl_dynamics.models.configs import ConfigBase
 from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.logger import set_logging_level
 from osl_dynamics.utils.misc import NumpyLoader
@@ -46,132 +46,6 @@ _FIT_ONLY_KWARGS = (
     "checkpoint_freq",
     "checkpoint_dir",
 )
-
-
-@dataclass
-class ConfigBase:
-    """Settings shared by all models.
-
-    Parameters
-    ----------
-    init_method : str, optional
-        Initialization method used by :code:`initialization` and
-        :code:`train`.
-    n_init : int, optional
-        Number of initializations.
-    n_init_epochs : int, optional
-        Number of epochs for each initialization.
-    init_take : float, optional
-        Fraction of the dataset to use in the initialization.
-
-    batch_size : int
-        Mini-batch size.
-    learning_rate : float
-        Learning rate.
-    learning_rate_decay : float, optional
-        Decay of the learning rate. In epoch :code:`e`, the learning rate is
-        :code:`learning_rate * exp(-learning_rate_decay * e)`, where :code:`e`
-        is counted from the end of KL annealing in models that use it.
-    gradient_clip : float, optional
-        Value to clip gradients by. This is the :code:`clipnorm` argument
-        passed to the Keras optimizer.
-    n_epochs : int
-        Number of training epochs.
-    optimizer : str, optional
-        Name of a Keras optimizer.
-    optimizer_kwargs : dict, optional
-        Keyword arguments for the optimizer.
-    loss_reduction : str, optional
-        How should we reduce the time dimension in the loss? Either
-        :code:`'mean'` or :code:`'sum'`.
-    multi_gpu : bool, optional
-        Should we use multiple GPUs for training?
-    best_of : int, optional
-        Number of full training runs in :code:`train`. Each run includes its
-        own initialization. The run with the lowest free energy is kept.
-    """
-
-    model_name: str = None
-
-    # Initialization
-    init_method: str = None
-    n_init: int = None
-    n_init_epochs: int = None
-    init_take: float = 1
-
-    # Training
-    batch_size: int = None
-    learning_rate: float = None
-    learning_rate_decay: float = 0.1
-    gradient_clip: float = None
-    n_epochs: int = None
-    optimizer: str = "adam"
-    optimizer_kwargs: dict = None
-    loss_reduction: str = "mean"
-    multi_gpu: bool = False
-    best_of: int = 1
-
-    # Dimensions
-    n_modes: int = None
-    n_states: int = None
-    n_channels: int = None
-    sequence_length: int = None
-
-    def load_arrays(self) -> None:
-        """Load array settings passed as a path to a :code:`.npy` file."""
-        for field in fields(self):
-            value = getattr(self, field.name)
-            if field.type is np.ndarray and isinstance(value, (str, os.PathLike)):
-                setattr(self, field.name, np.load(value))
-
-    def validate_training_parameters(self) -> None:
-        if self.batch_size is None:
-            raise ValueError("batch_size must be passed.")
-        elif self.batch_size < 1:
-            raise ValueError("batch_size must be one or greater.")
-
-        if self.n_epochs is None:
-            raise ValueError("n_epochs must be passed.")
-        elif self.n_epochs < 1:
-            raise ValueError("n_epochs must be one or greater.")
-
-        if self.learning_rate is None:
-            raise ValueError("learning_rate must be passed.")
-        elif self.learning_rate < 0:
-            raise ValueError("learning_rate must be greater than zero.")
-
-        if self.learning_rate_decay < 0:
-            raise ValueError("learning_rate_decay must be non-negative.")
-
-        if self.loss_reduction not in ["mean", "sum"]:
-            raise ValueError("loss_reduction must be 'mean' or 'sum'.")
-
-        if self.optimizer_kwargs is not None and not isinstance(
-            self.optimizer_kwargs, dict
-        ):
-            raise ValueError("optimizer_kwargs must be a dictionary.")
-
-    def validate_dimension_parameters(self) -> None:
-        if self.n_modes is None and self.n_states is None:
-            raise ValueError("Either n_modes or n_states must be passed.")
-
-        if self.n_modes is not None:
-            if self.n_modes == 1:
-                raise ValueError(
-                    "n_modes must be two or greater. Consider static analysis."
-                )
-            if self.n_modes < 1:
-                raise ValueError("n_modes must be two or greater.")
-
-        if self.n_channels is None:
-            raise ValueError("n_channels must be passed.")
-        elif self.n_channels < 1:
-            raise ValueError("n_channels must be one or greater.")
-
-        if self.sequence_length is None:
-            raise ValueError("sequence_length must be passed.")
-        elif self.sequence_length < 1:
-            raise ValueError("sequence_length must be one or greater.")
 
 
 def _draw(initializer: Callable, shape: tuple) -> tf.Tensor:

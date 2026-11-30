@@ -1,6 +1,8 @@
-"""Settings shared by several models."""
+"""Settings of the models: :code:`ConfigBase` (shared by all models) and
+groups of settings shared by several models."""
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, fields
 from typing import Callable, Literal
 
 import numpy as np
@@ -25,6 +27,302 @@ def document_parameters(cls: type) -> type:
             sections.append(doc.split("----------\n", 1)[1].rstrip() + "\n")
     cls.__doc__ = cls.__doc__.rstrip() + "\n" + "".join(sections)
     return cls
+
+
+@dataclass
+class ConfigBase:
+    """Settings shared by all models.
+
+    Parameters
+    ----------
+    init_method : str, optional
+        Initialization method used by :code:`initialization` and
+        :code:`train`.
+    n_init : int, optional
+        Number of initializations.
+    n_init_epochs : int, optional
+        Number of epochs for each initialization.
+    init_take : float, optional
+        Fraction of the dataset to use in the initialization.
+
+    batch_size : int
+        Mini-batch size.
+    learning_rate : float
+        Learning rate.
+    learning_rate_decay : float, optional
+        Decay of the learning rate. In epoch :code:`e`, the learning rate is
+        :code:`learning_rate * exp(-learning_rate_decay * e)`, where :code:`e`
+        is counted from the end of KL annealing in models that use it.
+    gradient_clip : float, optional
+        Value to clip gradients by. This is the :code:`clipnorm` argument
+        passed to the Keras optimizer.
+    n_epochs : int
+        Number of training epochs.
+    optimizer : str, optional
+        Name of a Keras optimizer.
+    optimizer_kwargs : dict, optional
+        Keyword arguments for the optimizer.
+    loss_reduction : str, optional
+        How should we reduce the time dimension in the loss? Either
+        :code:`'mean'` or :code:`'sum'`.
+    multi_gpu : bool, optional
+        Should we use multiple GPUs for training?
+    best_of : int, optional
+        Number of full training runs in :code:`train`. Each run includes its
+        own initialization. The run with the lowest free energy is kept.
+    """
+
+    model_name: str = None
+
+    # Initialization
+    init_method: str = None
+    n_init: int = None
+    n_init_epochs: int = None
+    init_take: float = 1.0
+
+    # Training
+    batch_size: int = None
+    learning_rate: float = None
+    learning_rate_decay: float = 0.1
+    gradient_clip: float = None
+    n_epochs: int = None
+    optimizer: str = "adam"
+    optimizer_kwargs: dict = None
+    loss_reduction: str = "mean"
+    multi_gpu: bool = False
+    best_of: int = 1
+
+    # Dimensions
+    n_modes: int = None
+    n_states: int = None
+    n_channels: int = None
+    sequence_length: int = None
+
+    def load_arrays(self) -> None:
+        """Load array settings passed as a path to a :code:`.npy` file."""
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if field.type is np.ndarray and isinstance(value, (str, os.PathLike)):
+                setattr(self, field.name, np.load(value))
+
+    def validate_training_parameters(self) -> None:
+        if self.batch_size is None:
+            raise ValueError("batch_size must be passed.")
+        elif self.batch_size < 1:
+            raise ValueError("batch_size must be one or greater.")
+
+        if self.n_epochs is None:
+            raise ValueError("n_epochs must be passed.")
+        elif self.n_epochs < 1:
+            raise ValueError("n_epochs must be one or greater.")
+
+        if self.learning_rate is None:
+            raise ValueError("learning_rate must be passed.")
+        elif self.learning_rate < 0:
+            raise ValueError("learning_rate must be greater than zero.")
+
+        if self.learning_rate_decay < 0:
+            raise ValueError("learning_rate_decay must be non-negative.")
+
+        if self.loss_reduction not in ["mean", "sum"]:
+            raise ValueError("loss_reduction must be 'mean' or 'sum'.")
+
+        if self.optimizer_kwargs is not None and not isinstance(
+            self.optimizer_kwargs, dict
+        ):
+            raise ValueError("optimizer_kwargs must be a dictionary.")
+
+    def validate_dimension_parameters(self) -> None:
+        if self.n_modes is None and self.n_states is None:
+            raise ValueError("Either n_modes or n_states must be passed.")
+
+        if self.n_modes is not None:
+            if self.n_modes == 1:
+                raise ValueError(
+                    "n_modes must be two or greater. Consider static analysis."
+                )
+            if self.n_modes < 1:
+                raise ValueError("n_modes must be two or greater.")
+
+        if self.n_channels is None:
+            raise ValueError("n_channels must be passed.")
+        elif self.n_channels < 1:
+            raise ValueError("n_channels must be one or greater.")
+
+        if self.sequence_length is None:
+            raise ValueError("sequence_length must be passed.")
+        elif self.sequence_length < 1:
+            raise ValueError("sequence_length must be one or greater.")
+
+
+@dataclass
+class MarkovConfig:
+    """Settings for a hidden Markov chain.
+
+    Parameters
+    ----------
+    initial_trans_prob : np.ndarray or str, optional
+        Initialization for the transition probability matrix.
+        A str is a path to a :code:`.npy` file.
+    learn_trans_prob : bool, optional
+        Should we update the transition probability matrix?
+    trans_prob_prior : np.ndarray or str, optional
+        Dirichlet prior for the transition probability matrix. Each row is
+        the alpha parameters of the Dirichlet distribution.
+        A str is a path to a :code:`.npy` file.
+    trans_prob_update_delay : float, optional
+        The transition probability matrix is updated with
+        :code:`trans_prob = (1 - rho) * trans_prob + rho * estimate`, where
+        :code:`rho = (100 * epoch / n_epochs + 1 + trans_prob_update_delay)
+        ** -trans_prob_update_forget`. This is the delay parameter.
+    trans_prob_update_forget : float, optional
+        Forget parameter for the update of the transition probability matrix.
+    initial_state_probs : np.ndarray or str, optional
+        State probabilities at :code:`time=0`.
+        A str is a path to a :code:`.npy` file.
+    learn_initial_state_probs : bool, optional
+        Should we update the initial state probabilities?
+    baum_welch_implementation : str, optional
+        Implementation of the Baum-Welch algorithm. Either :code:`'log'` or
+        :code:`'rescale'`.
+    """
+
+    initial_trans_prob: np.ndarray = None
+    learn_trans_prob: bool = True
+    trans_prob_prior: np.ndarray = None
+    trans_prob_update_delay: float = 5
+    trans_prob_update_forget: float = 0.7
+
+    initial_state_probs: np.ndarray = None
+    learn_initial_state_probs: bool = True
+
+    baum_welch_implementation: str = "log"
+
+    def validate_markov_parameters(self) -> None:
+        if self.initial_trans_prob is not None:
+            if (
+                not isinstance(self.initial_trans_prob, np.ndarray)
+                or self.initial_trans_prob.ndim != 2
+            ):
+                raise ValueError("initial_trans_prob must be a 2D numpy array.")
+
+            if not all(np.isclose(np.sum(self.initial_trans_prob, axis=1), 1)):
+                raise ValueError("rows of initial_trans_prob must sum to one.")
+
+        if self.trans_prob_prior is not None:
+            if (
+                not isinstance(self.trans_prob_prior, np.ndarray)
+                or self.trans_prob_prior.ndim != 2
+            ):
+                raise ValueError("trans_prob_prior must be a 2D numpy array.")
+
+        if self.initial_state_probs is not None:
+            if (
+                not isinstance(self.initial_state_probs, np.ndarray)
+                or self.initial_state_probs.ndim != 1
+            ):
+                raise ValueError("initial_state_probs must be a 1D numpy array.")
+
+            if not np.isclose(np.sum(self.initial_state_probs), 1):
+                raise ValueError("initial_state_probs must sum to one.")
+
+        if self.baum_welch_implementation not in ["log", "rescale"]:
+            raise ValueError("baum_welch_implementation must be 'log' or 'rescale'.")
+
+
+@dataclass
+class KLAnnealingConfig:
+    """Settings for KL annealing.
+
+    Parameters
+    ----------
+    kl_annealing : bool, optional
+        Should we anneal the KL loss? The KL loss is multiplied by a factor
+        that increases from 0 to 1 over the annealing epochs.
+    kl_annealing_curve : str, optional
+        Shape of the annealing curve. Either :code:`'linear'` or :code:`'tanh'`.
+    kl_annealing_sharpness : float, optional
+        Sharpness of the annealing curve if :code:`kl_annealing_curve='tanh'`.
+    n_kl_annealing_epochs : int, optional
+        Number of epochs for KL annealing.
+    """
+
+    kl_annealing: bool = False
+    kl_annealing_curve: Literal["linear", "tanh"] = None
+    kl_annealing_sharpness: float = None
+    n_kl_annealing_epochs: int = None
+
+    def validate_kl_annealing_parameters(self) -> None:
+        if not self.kl_annealing:
+            return
+
+        if self.kl_annealing_curve is None:
+            raise ValueError(
+                "If we are performing KL annealing, kl_annealing_curve must be passed."
+            )
+
+        if self.kl_annealing_curve not in ["linear", "tanh"]:
+            raise ValueError("KL annealing curve must be 'linear' or 'tanh'.")
+
+        if self.kl_annealing_curve == "tanh":
+            if self.kl_annealing_sharpness is None:
+                raise ValueError(
+                    "kl_annealing_sharpness must be passed if "
+                    "kl_annealing_curve='tanh'."
+                )
+
+            if self.kl_annealing_sharpness < 0:
+                raise ValueError("KL annealing sharpness must be positive.")
+
+        if self.n_kl_annealing_epochs is None:
+            raise ValueError(
+                "If we are performing KL annealing, "
+                "n_kl_annealing_epochs must be passed."
+            )
+
+        if self.n_kl_annealing_epochs < 1:
+            raise ValueError("Number of KL annealing epochs must be greater than zero.")
+
+
+@dataclass
+class VariationalConfig(KLAnnealingConfig):
+    """Settings for amortized variational inference.
+
+    Parameters
+    ----------
+    theta_std_epsilon : float, optional
+        Value added to the standard deviation of the distributions of
+        :code:`theta`.
+    """
+
+    theta_std_epsilon: float = 1e-6
+
+
+@dataclass
+class AlphaTemperatureConfig:
+    """Settings for the softmax temperature of :code:`alpha`.
+
+    Parameters
+    ----------
+    learn_alpha_temperature : bool, optional
+        Should we learn the temperature of the softmax that calculates
+        :code:`alpha` from :code:`theta`?
+    initial_alpha_temperature : float, optional
+        Initial value of the temperature.
+    """
+
+    learn_alpha_temperature: bool = False
+    initial_alpha_temperature: float = 1.0
+
+    def validate_alpha_parameters(self) -> None:
+        if self.learn_alpha_temperature is None:
+            self.learn_alpha_temperature = False
+
+        if self.initial_alpha_temperature is None:
+            self.initial_alpha_temperature = 1.0
+
+        if self.initial_alpha_temperature <= 0:
+            raise ValueError("initial_alpha_temperature must be greater than zero.")
 
 
 @dataclass
@@ -280,57 +578,3 @@ class SessionConfig:
             unit_norm_embeddings=self.unit_norm_embeddings,
             deviation_kwargs=deviation_kwargs,
         )
-
-
-@dataclass
-class KLAnnealingConfig:
-    """Settings for KL annealing.
-
-    Parameters
-    ----------
-    kl_annealing : bool, optional
-        Should we anneal the KL loss? The KL loss is multiplied by a factor
-        that increases from 0 to 1 over the annealing epochs.
-    kl_annealing_curve : str, optional
-        Shape of the annealing curve. Either :code:`'linear'` or :code:`'tanh'`.
-    kl_annealing_sharpness : float, optional
-        Sharpness of the annealing curve if :code:`kl_annealing_curve='tanh'`.
-    n_kl_annealing_epochs : int, optional
-        Number of epochs for KL annealing.
-    """
-
-    kl_annealing: bool = False
-    kl_annealing_curve: Literal["linear", "tanh"] = None
-    kl_annealing_sharpness: float = None
-    n_kl_annealing_epochs: int = None
-
-    def validate_kl_annealing_parameters(self) -> None:
-        if not self.kl_annealing:
-            return
-
-        if self.kl_annealing_curve is None:
-            raise ValueError(
-                "If we are performing KL annealing, kl_annealing_curve must be passed."
-            )
-
-        if self.kl_annealing_curve not in ["linear", "tanh"]:
-            raise ValueError("KL annealing curve must be 'linear' or 'tanh'.")
-
-        if self.kl_annealing_curve == "tanh":
-            if self.kl_annealing_sharpness is None:
-                raise ValueError(
-                    "kl_annealing_sharpness must be passed if "
-                    "kl_annealing_curve='tanh'."
-                )
-
-            if self.kl_annealing_sharpness < 0:
-                raise ValueError("KL annealing sharpness must be positive.")
-
-        if self.n_kl_annealing_epochs is None:
-            raise ValueError(
-                "If we are performing KL annealing, "
-                "n_kl_annealing_epochs must be passed."
-            )
-
-        if self.n_kl_annealing_epochs < 1:
-            raise ValueError("Number of KL annealing epochs must be greater than zero.")

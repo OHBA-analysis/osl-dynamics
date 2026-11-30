@@ -20,12 +20,15 @@ import numpy as np
 from osl_dynamics.analysis.post_hoc import hmm_dual_estimation
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference.layers import MVNLayer
-from osl_dynamics.models.base import ConfigBase
-from osl_dynamics.models.configs import MVNConfig, document_parameters
-from osl_dynamics.models.markov_base import (
+from osl_dynamics.models.configs import (
+    ConfigBase,
+    MVNConfig,
     MarkovConfig,
-    MarkovModelBase,
+    document_parameters,
+)
+from osl_dynamics.models.markov_base import (
     MarkovKerasModelBase,
+    MarkovModelBase,
 )
 from osl_dynamics.models.observation import MVNMixin
 
@@ -53,7 +56,6 @@ class Config(ConfigBase, MarkovConfig, MVNConfig):
     init_method: str = "random_state_time_course"
     n_init: int = 3
     n_init_epochs: int = 1
-    init_take: float = 1.0
 
     def __post_init__(self) -> None:
         self.load_arrays()
