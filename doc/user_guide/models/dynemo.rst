@@ -145,7 +145,7 @@ The main hyperparameters are the number of modes (``n_modes``), ``sequence_lengt
 The Mixing Coefficients
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-After training, :meth:`model.get_alpha <osl_dynamics.models.base.VariationalModelBase.get_alpha>` returns the mixing coefficients for each session, calculated from the mean of the posterior for the logits. Passing ``remove_edge_effects=True`` uses overlapping sequences to remove the edge effects from splitting the data into sequences. The mode means and covariances are returned by :meth:`~osl_dynamics.models.dynemo.Model.get_means_covariances`. See the :doc:`Getting the Inferred Parameters tutorial </tutorials_build/3-5_hmm_dynemo_get_inf_params>`.
+After training, :meth:`model.get_alpha <osl_dynamics.models.base.VariationalModelBase.get_alpha>` returns the mixing coefficients for each session, calculated from the mean of the posterior for the logits. Passing ``remove_edge_effects=True`` uses overlapping sequences to remove the edge effects from splitting the data into sequences. The mode means and covariances are returned by :meth:`~osl_dynamics.models.base.MVNMixin.get_means` and :meth:`~osl_dynamics.models.base.MVNMixin.get_covariances`. See the :doc:`Getting the Inferred Parameters tutorial </tutorials_build/3-5_hmm_dynemo_get_inf_params>`.
 
 Post-hoc Analysis
 -----------------

@@ -1,7 +1,7 @@
 """Initialization of model parameters before the full training.
 
 Every initialization method trains a few candidates for a short time and
-keeps the one with the lowest loss (:meth:`InitializationMixin._run_multistart`).
+keeps the one with the lowest loss (:code:`InitializationMixin._run_multistart`).
 A candidate is a name, the dataset to train on and a function that sets its
 initial parameters (:code:`None` to start from the parameters given by
 :code:`reset()`). The methods are:
@@ -16,8 +16,8 @@ initial parameters (:code:`None` to start from the parameters given by
 
 :code:`initialization` runs the method named by :code:`config.init_method`.
 The random state time course initialization uses the hooks
-:meth:`~InitializationMixin._state_features` and
-:meth:`~InitializationMixin._set_parameters_from_features`, which models
+:code:`_state_features` and :code:`_set_parameters_from_features`, which
+models
 with a supported observation model implement.
 """
 

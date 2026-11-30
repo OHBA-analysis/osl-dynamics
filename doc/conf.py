@@ -156,12 +156,13 @@ autoapi_options = [
 
 
 def _reexported_objects():
-    """Full names of the objects a package re-exports from its modules.
+    """Full names of the objects a package re-exports from its modules, mapped
+    to the names they are documented under.
 
     e.g. osl_dynamics.data.base.Data, which osl_dynamics/data/__init__.py
     imports as osl_dynamics.data.Data.
     """
-    names = set()
+    names = {}
     for init in Path("../osl_dynamics").rglob("__init__.py"):
         package = ".".join(init.parent.relative_to("..").parts)
         for node in ast.parse(init.read_text()).body:
@@ -172,11 +173,19 @@ def _reexported_objects():
             else:
                 module = node.module
             if module.startswith("osl_dynamics."):
-                names.update(f"{module}.{alias.name}" for alias in node.names)
+                for alias in node.names:
+                    names[f"{module}.{alias.name}"] = f"{package}.{alias.name}"
     return names
 
 
 REEXPORTED_OBJECTS = _reexported_objects()
+
+# Names a reference to a re-exported object can use: its defining name or the
+# name it is documented under
+REEXPORTED_TARGETS = {
+    **{name: name for name in REEXPORTED_OBJECTS.values()},
+    **REEXPORTED_OBJECTS,
+}
 
 
 def skip_reexported(app, what, name, obj, skip, options):
@@ -189,6 +198,44 @@ def skip_reexported(app, what, name, obj, skip, options):
     if what != "module" and what != "package" and name in REEXPORTED_OBJECTS:
         return True
     return skip
+
+
+def resolve_reexported(app, env, node, contnode):
+    """Resolve a reference to a re-exported object (or one of its members)
+    by its defining name or a bare name, e.g.
+    osl_dynamics.models.base.configs.ConfigBase or ParameterLayer in the base
+    classes of a class."""
+    if node.get("refdomain") != "py":
+        return None
+    target = node["reftarget"]
+
+    # Modules to qualify a bare name with: the current module and, for an
+    # autoapi page (e.g. autoapi/osl_dynamics/inference/layers/VectorsLayer),
+    # the packages in its path
+    modules = [node.get("py:module")]
+    if node["refdoc"].startswith("autoapi/"):
+        parts = node["refdoc"].split("/")[1:-1]
+        modules += [".".join(parts[:i]) for i in range(len(parts), 0, -1)]
+    names = [target] + [f"{module}.{target}" for module in modules if module]
+
+    for name in names:
+        parts = name.split(".")
+        for i in range(len(parts), 0, -1):
+            documented = REEXPORTED_TARGETS.get(".".join(parts[:i]))
+            if documented is None:
+                continue
+            resolved = env.get_domain("py").resolve_xref(
+                env,
+                node["refdoc"],
+                app.builder,
+                node["reftype"],
+                ".".join([documented] + parts[i:]),
+                node,
+                contnode,
+            )
+            if resolved is not None:
+                return resolved
+    return None
 
 
 def prepare_markdown(app, doctree, docname):
@@ -211,6 +258,7 @@ def prepare_markdown(app, doctree, docname):
 
 def setup(app):
     app.connect("autoapi-skip-member", skip_reexported)
+    app.connect("missing-reference", resolve_reexported)
     app.connect("doctree-resolved", prepare_markdown)
 
 # The suffix of source filenames.

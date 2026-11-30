@@ -55,7 +55,7 @@ Training
 
 HIVE in osl-dynamics [1] is trained as the :doc:`HMM <hmm>` is: the Baum-Welch algorithm calculates the posterior for the hidden states for each batch, the transition probability matrix is updated with a decaying exponential moving average, and the other parameters (group means and covariances, embeddings and the MLP) take gradient steps. The deviation magnitudes have a posterior distribution (a gamma distribution for each session and state) with a KL divergence term in the cost function, which regularizes the deviations. KL annealing (``kl_annealing=True``) can be used. The default initialization is :meth:`~osl_dynamics.models.base.InitializationMixin.random_state_time_course_initialization` (``init_method``), and :meth:`model.train <osl_dynamics.models.base.ModelBase.train>` runs it before ``fit``.
 
-The data need a session ID label, and :meth:`~osl_dynamics.models.hive.Model.set_regularizers` must be called before training. For example::
+The data need a session ID label, and :meth:`~osl_dynamics.models.base.MVNMixin.set_regularizers` must be called before training. For example::
 
     import numpy as np
     from osl_dynamics.models.hive import Config, Model
@@ -97,8 +97,8 @@ Post-hoc Analysis
 
 The post-hoc analyses of the :doc:`HMM <hmm>` apply to HIVE's state time courses: summary statistics and multitaper spectra (see :doc:`Spectral Analysis </user_guide/spectra>`). In addition:
 
-- :meth:`~osl_dynamics.models.hive.Model.get_session_embeddings` returns the embedding of each session, and :meth:`~osl_dynamics.models.hive.Model.get_label_embeddings` the embedding of each category of each session label. The embeddings can be plotted (e.g. after PCA) to see how sessions cluster, or related to variables such as age, sex or scanner.
-- :meth:`~osl_dynamics.models.hive.Model.get_means` and :meth:`~osl_dynamics.models.hive.Model.get_covariances` return the group-level state means and covariances, and :meth:`~osl_dynamics.models.hive.Model.get_session_means` and :meth:`~osl_dynamics.models.hive.Model.get_session_covariances` the session-specific ones, which show how each session differs from the group.
+- :meth:`~osl_dynamics.models.base.SessionMVNMixin.get_session_embeddings` returns the embedding of each session, and :meth:`~osl_dynamics.models.base.SessionMVNMixin.get_label_embeddings` the embedding of each category of each session label. The embeddings can be plotted (e.g. after PCA) to see how sessions cluster, or related to variables such as age, sex or scanner.
+- :meth:`~osl_dynamics.models.base.MVNMixin.get_means` and :meth:`~osl_dynamics.models.base.MVNMixin.get_covariances` return the group-level state means and covariances, and :meth:`~osl_dynamics.models.base.SessionMVNMixin.get_session_means` and :meth:`~osl_dynamics.models.base.SessionMVNMixin.get_session_covariances` the session-specific ones, which show how each session differs from the group.
 
 Related Models
 --------------
