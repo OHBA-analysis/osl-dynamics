@@ -1,8 +1,7 @@
 """Keras layers used to build the models."""
 
-import os
 import sys
-from typing import Callable, Optional, Tuple, Union
+from typing import Callable, Optional, Tuple
 
 import numpy as np
 import tensorflow as tf
@@ -13,13 +12,6 @@ from tensorflow.keras import initializers, layers
 from osl_dynamics.inference import ops
 
 tfb = tfp.bijectors
-
-
-def _load(value: Union[np.ndarray, str]) -> np.ndarray:
-    """Load a .npy file if a path is passed."""
-    if isinstance(value, (str, bytes, os.PathLike)):
-        value = np.load(value)
-    return np.asarray(value, dtype=np.float32)
 
 
 class ParameterLayer(layers.Layer):
@@ -37,9 +29,8 @@ class ParameterLayer(layers.Layer):
     initializer : callable, optional
         Called with no arguments to draw a random kernel. Used when
         :code:`initial_value` is not passed.
-    initial_value : np.ndarray or str, optional
-        Initial value of the parameter. A str is a path to a :code:`.npy`
-        file.
+    initial_value : np.ndarray, optional
+        Initial value of the parameter.
     learn : bool, optional
         Should the parameter be trainable?
     regularizer : callable, optional
@@ -54,7 +45,7 @@ class ParameterLayer(layers.Layer):
         shape: tuple,
         initializer: Optional[Callable] = None,
         *,
-        initial_value: Optional[Union[np.ndarray, str]] = None,
+        initial_value: Optional[np.ndarray] = None,
         learn: bool = True,
         regularizer: Optional[Callable] = None,
         **kwargs,
@@ -65,7 +56,9 @@ class ParameterLayer(layers.Layer):
         self.initializer = initializer
         self.initial_kernel = None
         if initial_value is not None:
-            self.initial_kernel = self._to_kernel(_load(initial_value))
+            self.initial_kernel = self._to_kernel(
+                np.asarray(initial_value, dtype=np.float32)
+            )
         elif initializer is None:
             raise ValueError("initializer or initial_value must be passed.")
         self.kernel = self.add_weight(
@@ -154,7 +147,7 @@ class VectorsLayer(ParameterLayer):
         Number of elements in each vector.
     learn : bool
         Should the vectors be trainable?
-    initial_value : np.ndarray or str, optional
+    initial_value : np.ndarray, optional
         Initial value. Shape must be (n_vectors, n_elements). Defaults to random values
         if :code:`learn=True` and zeros otherwise.
     regularizer : callable, optional
@@ -167,7 +160,7 @@ class VectorsLayer(ParameterLayer):
         n_elements: int,
         *,
         learn: bool,
-        initial_value: Optional[Union[np.ndarray, str]] = None,
+        initial_value: Optional[np.ndarray] = None,
         regularizer: Optional[Callable] = None,
         **kwargs,
     ) -> None:
@@ -203,7 +196,7 @@ class CovarianceMatricesLayer(ParameterLayer):
         Number of rows/columns.
     learn : bool
         Should the matrices be trainable?
-    initial_value : np.ndarray or str, optional
+    initial_value : np.ndarray, optional
         Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to random matrices
         close to the identity if :code:`learn=True` and the identity
         otherwise.
@@ -219,7 +212,7 @@ class CovarianceMatricesLayer(ParameterLayer):
         n_rows: int,
         *,
         learn: bool,
-        initial_value: Optional[Union[np.ndarray, str]] = None,
+        initial_value: Optional[np.ndarray] = None,
         epsilon: float = 0.0,
         regularizer: Optional[Callable] = None,
         **kwargs,
@@ -266,7 +259,7 @@ class CorrelationMatricesLayer(ParameterLayer):
         Number of rows/columns.
     learn : bool
         Should the matrices be trainable?
-    initial_value : np.ndarray or str, optional
+    initial_value : np.ndarray, optional
         Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to random matrices
         close to the identity if :code:`learn=True` and the identity
         otherwise.
@@ -282,7 +275,7 @@ class CorrelationMatricesLayer(ParameterLayer):
         n_rows: int,
         *,
         learn: bool,
-        initial_value: Optional[Union[np.ndarray, str]] = None,
+        initial_value: Optional[np.ndarray] = None,
         epsilon: float = 0.0,
         regularizer: Optional[Callable] = None,
         **kwargs,
@@ -331,7 +324,7 @@ class DiagonalMatricesLayer(ParameterLayer):
         Number of rows/columns.
     learn : bool
         Should the matrices be trainable?
-    initial_value : np.ndarray or str, optional
+    initial_value : np.ndarray, optional
         Initial value. Shape must be (n_matrices, n_rows, n_rows) or (n_matrices, n_rows) for the diagonals.
         Defaults to random values close to one if :code:`learn=True` and ones
         otherwise.
@@ -347,7 +340,7 @@ class DiagonalMatricesLayer(ParameterLayer):
         n_rows: int,
         *,
         learn: bool,
-        initial_value: Optional[Union[np.ndarray, str]] = None,
+        initial_value: Optional[np.ndarray] = None,
         epsilon: float = 0.0,
         regularizer: Optional[Callable] = None,
         **kwargs,
@@ -409,9 +402,9 @@ class MVNLayer(layers.Layer):
         Should the means be trainable?
     learn_covariances : bool
         Should the covariances be trainable?
-    initial_means : np.ndarray or str, optional
+    initial_means : np.ndarray, optional
         Initial means. Shape must be (n_states, n_channels).
-    initial_covariances : np.ndarray or str, optional
+    initial_covariances : np.ndarray, optional
         Initial covariances. Shape must be (n_states, n_channels, n_channels).
     covariances_epsilon : float, optional
         Value added to the diagonal of the covariances.
@@ -434,8 +427,8 @@ class MVNLayer(layers.Layer):
         *,
         learn_means: bool,
         learn_covariances: bool,
-        initial_means: Optional[Union[np.ndarray, str]] = None,
-        initial_covariances: Optional[Union[np.ndarray, str]] = None,
+        initial_means: Optional[np.ndarray] = None,
+        initial_covariances: Optional[np.ndarray] = None,
         covariances_epsilon: float = 0.0,
         diagonal_covariances: bool = False,
         means_regularizer: Optional[Callable] = None,
@@ -627,11 +620,11 @@ class MultiDynamicMVNLayer(layers.Layer):
         Should the standard deviations be trainable?
     learn_correlations : bool
         Should the correlations be trainable?
-    initial_means : np.ndarray or str, optional
+    initial_means : np.ndarray, optional
         Initial means.
-    initial_standard_deviations : np.ndarray or str, optional
+    initial_standard_deviations : np.ndarray, optional
         Initial standard deviations (diagonal matrices or diagonals).
-    initial_correlations : np.ndarray or str, optional
+    initial_correlations : np.ndarray, optional
         Initial correlations.
     standard_deviations_epsilon : float, optional
         Value added to the standard deviations.
@@ -656,9 +649,9 @@ class MultiDynamicMVNLayer(layers.Layer):
         learn_means: bool,
         learn_standard_deviations: bool,
         learn_correlations: bool,
-        initial_means: Optional[Union[np.ndarray, str]] = None,
-        initial_standard_deviations: Optional[Union[np.ndarray, str]] = None,
-        initial_correlations: Optional[Union[np.ndarray, str]] = None,
+        initial_means: Optional[np.ndarray] = None,
+        initial_standard_deviations: Optional[np.ndarray] = None,
+        initial_correlations: Optional[np.ndarray] = None,
         standard_deviations_epsilon: float = 0.0,
         correlations_epsilon: float = 0.0,
         means_regularizer: Optional[Callable] = None,
@@ -1108,9 +1101,9 @@ class SessionMVNLayer(layers.Layer):
     learn_covariances : bool
         Should the covariances be trainable? If not, the covariances have no
         deviations.
-    initial_means : np.ndarray or str, optional
+    initial_means : np.ndarray, optional
         Initial group means.
-    initial_covariances : np.ndarray or str, optional
+    initial_covariances : np.ndarray, optional
         Initial group covariances.
     covariances_epsilon : float, optional
         Value added to the diagonal of the covariances.
@@ -1134,8 +1127,8 @@ class SessionMVNLayer(layers.Layer):
         unit_norm_embeddings: bool,
         learn_means: bool,
         learn_covariances: bool,
-        initial_means: Optional[Union[np.ndarray, str]] = None,
-        initial_covariances: Optional[Union[np.ndarray, str]] = None,
+        initial_means: Optional[np.ndarray] = None,
+        initial_covariances: Optional[np.ndarray] = None,
         covariances_epsilon: float = 0.0,
         means_regularizer: Optional[Callable] = None,
         covariances_regularizer: Optional[Callable] = None,
@@ -1293,7 +1286,7 @@ class PoissonLayer(layers.Layer):
         Number of channels.
     learn_log_rates : bool
         Should the log-rates be trainable?
-    initial_log_rates : np.ndarray or str, optional
+    initial_log_rates : np.ndarray, optional
         Initial log-rates. Shape must be (n_states, n_channels).
     """
 
@@ -1303,7 +1296,7 @@ class PoissonLayer(layers.Layer):
         n_channels: int,
         *,
         learn_log_rates: bool,
-        initial_log_rates: Optional[Union[np.ndarray, str]] = None,
+        initial_log_rates: Optional[np.ndarray] = None,
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
@@ -1351,7 +1344,7 @@ class ConcentrationLayer(ParameterLayer):
         Number of categories.
     learn : bool
         Should the concentrations be trainable?
-    initial_value : np.ndarray or str, optional
+    initial_value : np.ndarray, optional
         Initial value. Shape must be (n_distributions, n_categories) and all values must be greater
         than epsilon.
     epsilon : float, optional
@@ -1364,7 +1357,7 @@ class ConcentrationLayer(ParameterLayer):
         n_categories: int,
         *,
         learn: bool,
-        initial_value: Optional[Union[np.ndarray, str]] = None,
+        initial_value: Optional[np.ndarray] = None,
         epsilon: float = 1e-9,
         **kwargs,
     ) -> None:
@@ -1417,7 +1410,7 @@ class DirichletLayer(layers.Layer):
         Number of samples in each window.
     learn_concentration : bool
         Should the concentrations be trainable?
-    initial_concentration : np.ndarray or str, optional
+    initial_concentration : np.ndarray, optional
         Initial concentrations. Shape must be (n_states, n_channels).
     concentration_epsilon : float, optional
         Minimum value of the concentrations.
@@ -1430,7 +1423,7 @@ class DirichletLayer(layers.Layer):
         *,
         window_size: int,
         learn_concentration: bool,
-        initial_concentration: Optional[Union[np.ndarray, str]] = None,
+        initial_concentration: Optional[np.ndarray] = None,
         concentration_epsilon: float = 1e-9,
         **kwargs,
     ) -> None:
@@ -1492,13 +1485,13 @@ class MarkovChainLayer(layers.Layer):
     ----------
     n_states : int
         Number of states.
-    initial_trans_prob : np.ndarray or str, optional
+    initial_trans_prob : np.ndarray, optional
         Initial transition probability matrix. Defaults to the normalized
         prior if :code:`trans_prob_prior` is passed, otherwise to 0.9 on the
         diagonal with the rest spread evenly.
-    trans_prob_prior : np.ndarray or str, optional
+    trans_prob_prior : np.ndarray, optional
         Dirichlet prior for each row of the transition probability matrix.
-    initial_state_probs : np.ndarray or str, optional
+    initial_state_probs : np.ndarray, optional
         Initial state probabilities. Defaults to uniform.
     learn_trans_prob : bool, optional
         Should the transition probability matrix be updated?
@@ -1513,9 +1506,9 @@ class MarkovChainLayer(layers.Layer):
         self,
         n_states: int,
         *,
-        initial_trans_prob: Optional[Union[np.ndarray, str]] = None,
-        trans_prob_prior: Optional[Union[np.ndarray, str]] = None,
-        initial_state_probs: Optional[Union[np.ndarray, str]] = None,
+        initial_trans_prob: Optional[np.ndarray] = None,
+        trans_prob_prior: Optional[np.ndarray] = None,
+        initial_state_probs: Optional[np.ndarray] = None,
         learn_trans_prob: bool = True,
         learn_initial_state_probs: bool = True,
         implementation: str = "log",
@@ -1531,14 +1524,14 @@ class MarkovChainLayer(layers.Layer):
 
         if initial_state_probs is None:
             initial_state_probs = np.ones(n_states) / n_states
-        initial_state_probs = _load(initial_state_probs)
+        initial_state_probs = np.asarray(initial_state_probs, dtype=np.float32)
         if initial_state_probs.shape != (n_states,):
             raise ValueError(f"initial_state_probs shape must be ({n_states},).")
 
         if trans_prob_prior is None:
             prior = np.zeros((n_states, n_states))
         else:
-            prior = np.asarray(_load(trans_prob_prior), dtype=np.float64)
+            prior = np.asarray(trans_prob_prior, dtype=np.float64)
             if prior.shape != (n_states, n_states):
                 raise ValueError(f"trans_prob_prior must be ({n_states}, {n_states}).")
             if np.any(prior < 0):
@@ -1558,7 +1551,7 @@ class MarkovChainLayer(layers.Layer):
                     np.ones((n_states, n_states)) * 0.1 / (n_states - 1)
                 )
                 np.fill_diagonal(initial_trans_prob, 0.9)
-        initial_trans_prob = _load(initial_trans_prob)
+        initial_trans_prob = np.asarray(initial_trans_prob, dtype=np.float32)
         if initial_trans_prob.shape != (n_states, n_states):
             raise ValueError(
                 f"initial_trans_prob shape must be ({n_states}, {n_states})."

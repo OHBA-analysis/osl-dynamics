@@ -7,7 +7,7 @@ import re
 import uuid
 import warnings
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from io import StringIO
 from typing import Callable, Dict, Generator, List, Optional, Tuple, Union
 
@@ -116,6 +116,13 @@ class ConfigBase:
     n_states: int = None
     n_channels: int = None
     sequence_length: int = None
+
+    def load_arrays(self) -> None:
+        """Load array settings passed as a path to a :code:`.npy` file."""
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if field.type is np.ndarray and isinstance(value, (str, os.PathLike)):
+                setattr(self, field.name, np.load(value))
 
     def validate_training_parameters(self) -> None:
         if self.batch_size is None:

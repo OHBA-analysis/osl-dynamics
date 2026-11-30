@@ -32,8 +32,9 @@ class Config(ConfigBase, MarkovConfig):
         Length of the sequences passed to the model.
     learn_log_rates : bool
         Should we make the log-rates trainable?
-    initial_log_rates : np.ndarray, optional
+    initial_log_rates : np.ndarray or str, optional
         Initialization for the log-rates. Shape must be (n_states, n_channels).
+        A str is a path to a :code:`.npy` file.
     """
 
     model_name: str = "HMM-Poisson"
@@ -49,6 +50,7 @@ class Config(ConfigBase, MarkovConfig):
     init_take: float = 1.0
 
     def __post_init__(self) -> None:
+        self.load_arrays()
         if self.learn_log_rates is None:
             raise ValueError("learn_log_rates must be passed.")
         self.validate_markov_parameters()

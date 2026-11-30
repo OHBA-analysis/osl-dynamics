@@ -21,13 +21,15 @@ class MarkovConfig:
 
     Parameters
     ----------
-    initial_trans_prob : np.ndarray, optional
+    initial_trans_prob : np.ndarray or str, optional
         Initialization for the transition probability matrix.
+        A str is a path to a :code:`.npy` file.
     learn_trans_prob : bool, optional
         Should we update the transition probability matrix?
-    trans_prob_prior : np.ndarray, optional
+    trans_prob_prior : np.ndarray or str, optional
         Dirichlet prior for the transition probability matrix. Each row is
         the alpha parameters of the Dirichlet distribution.
+        A str is a path to a :code:`.npy` file.
     trans_prob_update_delay : float, optional
         The transition probability matrix is updated with
         :code:`trans_prob = (1 - rho) * trans_prob + rho * estimate`, where
@@ -35,8 +37,9 @@ class MarkovConfig:
         ** -trans_prob_update_forget`. This is the delay parameter.
     trans_prob_update_forget : float, optional
         Forget parameter for the update of the transition probability matrix.
-    initial_state_probs : np.ndarray, optional
+    initial_state_probs : np.ndarray or str, optional
         State probabilities at :code:`time=0`.
+        A str is a path to a :code:`.npy` file.
     learn_initial_state_probs : bool, optional
         Should we update the initial state probabilities?
     baum_welch_implementation : str, optional

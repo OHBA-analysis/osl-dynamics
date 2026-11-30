@@ -46,7 +46,8 @@ class Config(ConfigBase, MarkovConfig):
         Should we make the concentrations trainable?
     initial_concentration : np.ndarray or str, optional
         Initialization for the concentrations. Shape must be
-        (n_states, n_channels). A str is a path to a :code:`.npy` file.
+        (n_states, n_channels).
+        A str is a path to a :code:`.npy` file.
     concentration_epsilon : float, optional
         Minimum value of the concentrations.
     """
@@ -62,6 +63,7 @@ class Config(ConfigBase, MarkovConfig):
     init_take: float = 1.0
 
     def __post_init__(self) -> None:
+        self.load_arrays()
         self.validate_dimension_parameters()
         self.validate_dirichlet_parameters()
         self.validate_markov_parameters()

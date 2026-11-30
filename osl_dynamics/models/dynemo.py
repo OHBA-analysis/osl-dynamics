@@ -56,6 +56,7 @@ class Config(
     init_take: float = 1.0
 
     def __post_init__(self) -> None:
+        self.load_arrays()
         self.validate_rnn_parameters()
         self.validate_mvn_parameters()
         self.validate_alpha_parameters()

@@ -37,12 +37,14 @@ class MVNConfig:
         Should we make the mean vectors trainable?
     learn_covariances : bool
         Should we make the covariance matrices trainable?
-    initial_means : np.ndarray, optional
+    initial_means : np.ndarray or str, optional
         Initialization for the mean vectors.
-    initial_covariances : np.ndarray, optional
+        A str is a path to a :code:`.npy` file.
+    initial_covariances : np.ndarray or str, optional
         Initialization for the covariance matrices. If
         :code:`diagonal_covariances=True` and full matrices are passed, the
         diagonal is extracted.
+        A str is a path to a :code:`.npy` file.
     covariances_epsilon : float, optional
         Value added to the diagonal of the covariances for numerical
         stability. Defaults to 1e-6 if :code:`learn_covariances=True`,

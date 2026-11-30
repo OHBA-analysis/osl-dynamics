@@ -56,6 +56,7 @@ class Config(ConfigBase, MarkovConfig, MVNConfig):
     init_take: float = 1.0
 
     def __post_init__(self) -> None:
+        self.load_arrays()
         self.validate_mvn_parameters()
         self.validate_markov_parameters()
         self.validate_dimension_parameters()

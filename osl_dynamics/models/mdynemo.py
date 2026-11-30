@@ -49,12 +49,15 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
         Should we make the standard deviations trainable?
     learn_correlations : bool
         Should we make the correlation matrices trainable?
-    initial_means : np.ndarray, optional
+    initial_means : np.ndarray or str, optional
         Initialization for the mean vectors.
-    initial_standard_deviations : np.ndarray, optional
+        A str is a path to a :code:`.npy` file.
+    initial_standard_deviations : np.ndarray or str, optional
         Initialization for the standard deviations.
-    initial_correlations : np.ndarray, optional
+        A str is a path to a :code:`.npy` file.
+    initial_correlations : np.ndarray or str, optional
         Initialization for the correlation matrices.
+        A str is a path to a :code:`.npy` file.
     standard_deviations_epsilon : float, optional
         Value added to the standard deviations for numerical stability.
         Defaults to 1e-6 if :code:`learn_standard_deviations=True`,
@@ -69,8 +72,9 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
         Regularizer for the standard deviations.
     correlations_regularizer : callable, optional
         Regularizer for the correlation matrices.
-    pca_components : np.ndarray, optional
+    pca_components : np.ndarray or str, optional
         PCA components used to prepare the data. Defaults to the identity.
+        A str is a path to a :code:`.npy` file.
     """
 
     model_name: str = "M-DyNeMo"
@@ -97,6 +101,7 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
     init_take: float = 1.0
 
     def __post_init__(self) -> None:
+        self.load_arrays()
         self.validate_rnn_parameters()
         self.validate_observation_model_parameters()
         self.validate_kl_annealing_parameters()
