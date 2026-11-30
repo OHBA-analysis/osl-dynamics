@@ -180,7 +180,7 @@ Related Models
 - :doc:`M-DyNeMo <mdynemo>` has separate mixing coefficients for power and functional connectivity.
 - :doc:`DyNeStE <dyneste>` uses DyNeMo's RNN temporal model with mutually exclusive states.
 - :mod:`DIVE <osl_dynamics.models.dive>` adds session embeddings to model inter-session variability, as :doc:`HIVE <hive>` does for the HMM.
-- :mod:`SC-DyNeMo <osl_dynamics.models.sc_dynemo>` is a single-channel version of DyNeMo.
+- :mod:`SC-DyNeMo <osl_dynamics.models.scdynemo>` is a single-channel version of DyNeMo.
 
 References
 ----------

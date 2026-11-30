@@ -52,7 +52,7 @@ class KerasModel(dynemo.KerasModel):
 
     Parameters
     ----------
-    config : osl_dynamics.models.sc_dynemo.Config
+    config : osl_dynamics.models.scdynemo.Config
     """
 
     def make_obs_model(self, config: Config) -> MixtureMVNLayer:
@@ -84,7 +84,7 @@ class Model(dynemo.Model):
 
     Parameters
     ----------
-    config : osl_dynamics.models.sc_dynemo.Config
+    config : osl_dynamics.models.scdynemo.Config
     """
 
     config_type = Config

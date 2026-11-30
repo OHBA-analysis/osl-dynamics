@@ -68,7 +68,7 @@ The base classes are:
      - Multi-Dynamic Network Modes (separate dynamics for
        power and connectivity).
        See :doc:`model description </user_guide/models/mdynemo>`.
-   * - :py:mod:`~osl_dynamics.models.sc_dynemo`
+   * - :py:mod:`~osl_dynamics.models.scdynemo`
      - Variational
      - Single-Channel DyNeMo (extends DyNeMo).
    * - :py:mod:`~osl_dynamics.models.dive`
@@ -130,7 +130,7 @@ try:
     from osl_dynamics.models import (
         dynemo,
         mdynemo,
-        sc_dynemo,
+        scdynemo,
         hmm,
         hmm_poisson,
         hive,
@@ -149,7 +149,7 @@ except ImportError as error:
 models = {
     "DyNeMo": dynemo.Model,
     "M-DyNeMo": mdynemo.Model,
-    "SC-DyNeMo": sc_dynemo.Model,
+    "SC-DyNeMo": scdynemo.Model,
     "HMM": hmm.Model,
     "HMM-Poisson": hmm_poisson.Model,
     "HMM-Dirichlet": hmm_dirichlet.Model,
