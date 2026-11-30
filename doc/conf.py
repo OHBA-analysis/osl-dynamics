@@ -187,6 +187,11 @@ REEXPORTED_TARGETS = {
     **REEXPORTED_OBJECTS,
 }
 
+# Defining name of each re-exported object, by the name it is documented under
+REEXPORTED_DEFINITIONS = {
+    documented: defining for defining, documented in REEXPORTED_OBJECTS.items()
+}
+
 
 def skip_reexported(app, what, name, obj, skip, options):
     """Document re-exported objects only where users import them from.
@@ -200,36 +205,46 @@ def skip_reexported(app, what, name, obj, skip, options):
     return skip
 
 
-def resolve_reexported(app, env, node, contnode):
-    """Resolve a reference to a re-exported object (or one of its members)
-    by its defining name or a bare name, e.g.
-    osl_dynamics.models.base.configs.ConfigBase or ParameterLayer in the base
-    classes of a class."""
+def resolve_reference(app, env, node, contnode):
+    """Resolve a Python reference Sphinx could not.
+
+    A re-exported object (or one of its members) can be referred to by its
+    defining name, e.g. osl_dynamics.models.base.configs.ConfigBase. A bare
+    name on an autoapi page, e.g. ParameterLayer in the base classes of a
+    class, is looked up in the page's modules and, for a re-exported object,
+    the module that defines it.
+    """
     if node.get("refdomain") != "py":
         return None
     target = node["reftarget"]
 
-    # Modules to qualify a bare name with: the current module and, for an
-    # autoapi page (e.g. autoapi/osl_dynamics/inference/layers/VectorsLayer),
-    # the packages in its path
+    # Modules to qualify a bare name with
     modules = [node.get("py:module")]
     if node["refdoc"].startswith("autoapi/"):
-        parts = node["refdoc"].split("/")[1:-1]
-        modules += [".".join(parts[:i]) for i in range(len(parts), 0, -1)]
+        page = [part for part in node["refdoc"].split("/")[1:] if part != "index"]
+        defining = REEXPORTED_DEFINITIONS.get(".".join(page))
+        if defining is not None:
+            modules.append(defining.rsplit(".", 1)[0])
+        modules += [".".join(page[:i]) for i in range(len(page), 0, -1)]
     names = [target] + [f"{module}.{target}" for module in modules if module]
 
+    domain = env.get_domain("py")
     for name in names:
         parts = name.split(".")
-        for i in range(len(parts), 0, -1):
-            documented = REEXPORTED_TARGETS.get(".".join(parts[:i]))
-            if documented is None:
+        candidates = [name] + [
+            ".".join([REEXPORTED_TARGETS[".".join(parts[:i])]] + parts[i:])
+            for i in range(len(parts), 0, -1)
+            if ".".join(parts[:i]) in REEXPORTED_TARGETS
+        ]
+        for candidate in candidates:
+            if candidate == target:
                 continue
-            resolved = env.get_domain("py").resolve_xref(
+            resolved = domain.resolve_xref(
                 env,
                 node["refdoc"],
                 app.builder,
                 node["reftype"],
-                ".".join([documented] + parts[i:]),
+                candidate,
                 node,
                 contnode,
             )
@@ -258,7 +273,7 @@ def prepare_markdown(app, doctree, docname):
 
 def setup(app):
     app.connect("autoapi-skip-member", skip_reexported)
-    app.connect("missing-reference", resolve_reexported)
+    app.connect("missing-reference", resolve_reference)
     app.connect("doctree-resolved", prepare_markdown)
 
 # The suffix of source filenames.

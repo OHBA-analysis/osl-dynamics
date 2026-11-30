@@ -54,12 +54,17 @@ class SurfaceFilenames:
     def check_files(self) -> None:
         """Raise an error if a file needed to coregister is missing.
 
-        These are the files read by :func:`rhino.coregister_head_and_mri`,
-        :func:`rhino.save_coregistration_files` and
-        :func:`rhino.scale_surfaces_to_headshape`. The surfaces written by
-        :func:`rhino.extract_surfaces` and
-        :func:`rhino.scale_surfaces_to_headshape`, and the MNI152 surfaces
-        (:code:`files.mni152_surfaces.directory`), all have them.
+        These are the files read by :func:`rhino.coregister_head_and_mri
+        <osl_dynamics.meeg.rhino.coregister_head_and_mri>`,
+        :func:`rhino.save_coregistration_files
+        <osl_dynamics.meeg.rhino.save_coregistration_files>` and
+        :func:`rhino.scale_surfaces_to_headshape
+        <osl_dynamics.meeg.rhino.scale_surfaces_to_headshape>`. The surfaces
+        written by :func:`rhino.extract_surfaces
+        <osl_dynamics.meeg.rhino.extract_surfaces>` and
+        :func:`rhino.scale_surfaces_to_headshape
+        <osl_dynamics.meeg.rhino.scale_surfaces_to_headshape>`, and the MNI152
+        surfaces (:code:`files.mni152_surfaces.directory`), all have them.
         """
         required = [
             self.mri_file,
@@ -190,11 +195,13 @@ class Session:
         Session identifier.
     surfaces_dir : str
         Directory with the surfaces extracted from the structural MRI by
-        :func:`rhino.extract_surfaces`. Pass
+        :func:`rhino.extract_surfaces
+        <osl_dynamics.meeg.rhino.extract_surfaces>`. Pass
         :code:`files.mni152_surfaces.directory` to use the MNI152 standard
-        brain instead of a subject's MRI. The directory must exist, the
-        files in it are checked by the steps that read them
-        (:meth:`SurfaceFilenames.check_files`).
+        brain instead of a subject's MRI. The directory must exist, the files
+        in it are checked by the steps that read them
+        (:meth:`SurfaceFilenames.check_files
+        <osl_dynamics.meeg.session.SurfaceFilenames.check_files>`).
     preproc_file : str, optional
         Path to the preprocessed data file (a fif file, which must exist).
         Needed by the steps that use the sensor data or its info (extracting
