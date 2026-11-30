@@ -636,7 +636,15 @@ def fano_factor(
         (n_window_lengths, n_states).
     """
     if isinstance(state_time_course, np.ndarray):
-        state_time_course = [state_time_course]
+        if state_time_course.ndim == 2:
+            state_time_course = [state_time_course]
+        elif state_time_course.ndim == 3:
+            state_time_course = list(state_time_course)
+        else:
+            raise ValueError(
+                "A (n_sessions, n_samples, n_states) or "
+                "(n_samples, n_states) array must be passed."
+            )
 
     # Loop through arrays
     F = []
@@ -690,7 +698,15 @@ def calc_trans_prob_matrix(
         n_states, n_states).
     """
     if isinstance(state_time_course, np.ndarray):
-        state_time_course = [state_time_course]
+        if state_time_course.ndim == 2:
+            state_time_course = [state_time_course]
+        elif state_time_course.ndim == 3:
+            state_time_course = list(state_time_course)
+        else:
+            raise ValueError(
+                "A (n_sessions, n_samples, n_states) or "
+                "(n_samples, n_states) array must be passed."
+            )
     if n_states is None:
         # Note, we use the number of columns rather than the states visited
         # (a session may not visit every state)
