@@ -18,7 +18,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from docutils import nodes
@@ -250,6 +252,9 @@ for folder in ["models", "parcellations"]:
 
 OSF_PROJECT = "by2tc"
 
+# Seconds allowed for downloading the OSF files for the tutorials
+OSF_DOWNLOAD_TIME = 600
+
 
 def list_osf_files(url):
     """Download URL of each file in an OSF folder and its subfolders."""
@@ -268,41 +273,106 @@ def list_osf_files(url):
     return urls
 
 
-def setup_osf_downloads():
-    """Set up the OSF downloads and return the pattern for the tutorials to execute.
+def tutorial_osf_files(path):
+    """OSF files a tutorial fetches with its get_data, get_inf_params, etc. functions."""
+    text = path.read_text()
+    folders = dict(
+        re.findall(
+            r'^def (\w+)\(.*\n\s+os\.system\(f"osf -p \w+ fetch ([\w/]+)/\{name\}\.zip"\)',
+            text,
+            flags=re.M,
+        )
+    )
+    return {
+        f"{folders[function]}/{name}.zip"
+        for function, name in re.findall(r'^(\w+)\("([^"]+)"', text, flags=re.M)
+        if function in folders
+    }
 
-    Lists the files in the OSF project and puts an osf command that runs
-    osf_cache.py first on PATH. If the files cannot be listed, tutorials that
-    download from OSF are not executed and are built without outputs.
+
+def download_osf_file(remote, urls, directory, deadline):
+    """Download a file from OSF into directory and return the time it took."""
+    if remote not in urls:
+        raise FileNotFoundError(f"not in OSF project {OSF_PROJECT}")
+    start = time.time()
+    cached = directory / remote
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    partial = cached.with_name(cached.name + ".partial")
+    for attempt in range(3):
+        try:
+            if time.time() > deadline:
+                raise TimeoutError(f"not finished after {OSF_DOWNLOAD_TIME} seconds")
+            with urllib.request.urlopen(urls[remote], timeout=60) as response:
+                with open(partial, "wb") as file:
+                    while chunk := response.read(1 << 20):
+                        if time.time() > deadline:
+                            raise TimeoutError(
+                                f"not finished after {OSF_DOWNLOAD_TIME} seconds"
+                            )
+                        file.write(chunk)
+            partial.rename(cached)
+            return time.time() - start
+        except Exception:
+            if attempt == 2 or time.time() > deadline:
+                raise
+
+
+def setup_osf_downloads():
+    """Download the OSF files for the tutorials and return the pattern for the tutorials to execute.
+
+    The files are downloaded in parallel into a temporary directory and an osf
+    command that copies them from there (osf_cache.py) is put first on PATH.
+    Tutorials whose files cannot be downloaded within OSF_DOWNLOAD_TIME are
+    not executed and are built without outputs.
     """
+    needs = {
+        path.name: tutorial_osf_files(path)
+        for path in Path(__file__).parent.glob("tutorials/*.py")
+    }
+    remotes = sorted(set().union(*needs.values()))
+
+    directory = Path(tempfile.mkdtemp(prefix="osf_"))
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+
+    failed = set()
     try:
         urls = list_osf_files(
             f"https://api.osf.io/v2/nodes/{OSF_PROJECT}/files/osfstorage/"
         )
     except Exception as error:
-        needs_osf = sorted(
-            path.name
-            for path in Path(__file__).parent.glob("tutorials/*.py")
-            if re.search(r"^\s*[^#\s].*osf -p", path.read_text(), flags=re.M)
-        )
-        logger.warning(
-            "Could not list the OSF files (%s), not executing tutorials: %s",
-            error,
-            ", ".join(needs_osf),
-        )
-        names = "|".join(re.escape(name) for name in needs_osf)
-        return rf"[\\/](?!(?:{names})$)[^\\/]+\.py$"
+        logger.warning("Could not list the OSF files: %s", error)
+        failed.update(remotes)
+    else:
+        deadline = time.time() + OSF_DOWNLOAD_TIME
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = {
+                remote: executor.submit(
+                    download_osf_file, remote, urls, directory, deadline
+                )
+                for remote in remotes
+            }
+        for remote, future in futures.items():
+            if error := future.exception():
+                logger.warning("Could not download %s from OSF: %s", remote, error)
+                failed.add(remote)
+            else:
+                logger.info(
+                    "Downloaded %s from OSF in %.0f seconds", remote, future.result()
+                )
 
-    directory = Path(tempfile.mkdtemp(prefix="osf_"))
-    atexit.register(shutil.rmtree, directory, ignore_errors=True)
-    (directory / f"{OSF_PROJECT}.json").write_text(json.dumps(urls))
     command = directory / "osf"
     script = Path(__file__).parent / "_ext" / "osf_cache.py"
     command.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
     command.chmod(0o755)
     os.environ["OSF_CACHE_DIR"] = str(directory)
     os.environ["PATH"] = f"{directory}{os.pathsep}{os.environ['PATH']}"
-    return r".*\.py"
+
+    skipped = sorted(name for name, files in needs.items() if files & failed)
+    if not skipped:
+        return r".*\.py"
+    logger.warning("Not executing tutorials: %s", ", ".join(skipped))
+    names = "|".join(re.escape(name) for name in skipped)
+    return rf"[\\/](?!(?:{names})$)[^\\/]+\.py$"
 
 
 sphinx_gallery_conf = {
