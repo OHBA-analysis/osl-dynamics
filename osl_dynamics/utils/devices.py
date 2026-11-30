@@ -1,4 +1,8 @@
-"""Helper functions for TensorFlow operations."""
+"""TensorFlow device settings.
+
+:func:`gpu_growth` and :func:`select_gpu` must be called before TensorFlow
+initializes the devices, e.g. at the start of a script.
+"""
 
 import logging
 import os
@@ -65,8 +69,7 @@ def select_gpu(gpu_numbers: Union[List[int], int]) -> None:
 def suppress_messages(level: int = 3) -> None:
     """Suppress messages from TensorFlow.
 
-    Must be called before :func:`osl_dynamics.inference.tf_ops.gpu_growth`
-    and :func:`osl_dynamics.inference.tf_ops.select_gpu`.
+    Must be called before :func:`gpu_growth` and :func:`select_gpu`.
 
     Parameters
     ----------

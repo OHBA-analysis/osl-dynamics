@@ -8,9 +8,9 @@ import numpy as np
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import metrics, modes, tf_ops
+from osl_dynamics.inference import metrics, modes
 from osl_dynamics.models.hive import Config, Model
-from osl_dynamics.utils import plotting, set_random_seed
+from osl_dynamics.utils import devices, plotting, set_random_seed
 
 
 set_random_seed(0)
@@ -19,7 +19,7 @@ set_random_seed(0)
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(

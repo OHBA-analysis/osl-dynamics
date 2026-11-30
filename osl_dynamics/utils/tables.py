@@ -1,4 +1,4 @@
-"""Utility classes and functions related to the models."""
+"""HTML and LaTeX tables (used for model summaries)."""
 
 import re
 from typing import Any, List

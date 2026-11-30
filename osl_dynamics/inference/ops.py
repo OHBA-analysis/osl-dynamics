@@ -7,7 +7,7 @@ import numpy as np
 import tensorflow as tf
 import tensorflow_probability as tfp
 
-from osl_dynamics.inference import tf_ops
+from osl_dynamics.utils import devices
 
 
 @tf.function
@@ -300,10 +300,10 @@ def compiled(func):
     """func as a tf.function, compiled with XLA where it is supported.
 
     This is done on first use rather than at import because checking the
-    devices initializes them, after which :code:`tf_ops.gpu_growth` and
-    :code:`tf_ops.select_gpu` no longer work.
+    devices initializes them, after which :code:`devices.gpu_growth` and
+    :code:`devices.select_gpu` no longer work.
     """
-    return tf.function(func, jit_compile=tf_ops.xla_supported())
+    return tf.function(func, jit_compile=devices.xla_supported())
 
 
 def reduce_over_time(x: tf.Tensor, reduction: str) -> tf.Tensor:

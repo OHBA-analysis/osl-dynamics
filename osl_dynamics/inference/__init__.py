@@ -7,7 +7,7 @@ interact with this subpackage directly.
 Modules
 -------
 - :py:mod:`~osl_dynamics.inference.layers` — Keras layers used by the
-  networks (parameters, observation models, Markov chain, RNNs, session
+  models (parameters, observation models, Markov chain, RNNs, session
   deviations).
 - :py:mod:`~osl_dynamics.inference.ops` — TensorFlow functions used by the
   layers (forward-backward algorithm, log-likelihoods, KL divergences,
@@ -22,9 +22,7 @@ Modules
 - :py:mod:`~osl_dynamics.inference.metrics` — Evaluation metrics.
 - :py:mod:`~osl_dynamics.inference.modes` — Utilities for manipulating
   inferred mode/state time courses (reordering, matching, correlation).
-- :py:mod:`~osl_dynamics.inference.tf_ops` — TensorFlow utility operations.
 """
 
 from osl_dynamics.inference import metrics
 from osl_dynamics.inference import modes
-from osl_dynamics.inference import tf_ops

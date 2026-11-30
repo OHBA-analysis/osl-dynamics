@@ -9,15 +9,15 @@ import numpy as np
 from tqdm.auto import trange
 
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import metrics, modes, tf_ops
+from osl_dynamics.inference import metrics, modes
 from osl_dynamics.models.dynemo import Config, Model
-from osl_dynamics.utils import plotting
+from osl_dynamics.utils import devices, plotting
 
 # Create directory to hold plots
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(

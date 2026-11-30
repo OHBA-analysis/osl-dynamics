@@ -7,16 +7,16 @@
 print("Setting up")
 import os
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import tf_ops, modes, metrics
+from osl_dynamics.inference import modes, metrics
 from osl_dynamics.models.dyneste import Config, Model
-from osl_dynamics.utils import plotting
+from osl_dynamics.utils import devices, plotting
 
 # Make directory for results and plots
 os.makedirs("results", exist_ok=True)
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(

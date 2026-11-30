@@ -33,7 +33,7 @@ from osl_dynamics.inference.layers import MarkovChainLayer, ParameterLayer
 from osl_dynamics.models.initialization import InitializationMixin
 from osl_dynamics.utils.logger import set_logging_level
 from osl_dynamics.utils.misc import NumpyLoader
-from osl_dynamics.utils.model import HTMLTable, LatexTable
+from osl_dynamics.utils.tables import HTMLTable, LatexTable
 from osl_dynamics.utils.progress import progress
 
 _logger = logging.getLogger("osl-dynamics")
