@@ -1,0 +1,401 @@
+"""Layers for session-specific observation model parameters (embeddings,
+session deviations and the session-specific multivariate normal
+observation model)."""
+
+from typing import Callable, Optional, Tuple
+
+import numpy as np
+import tensorflow as tf
+import tensorflow_probability as tfp
+from tensorflow.keras import initializers, layers
+
+from osl_dynamics.inference import ops
+from osl_dynamics.inference.layers.neural_networks import MultiLayerPerceptronLayer
+from osl_dynamics.inference.layers.parameters import (
+    CovarianceMatricesLayer,
+    ParameterLayer,
+    VectorsLayer,
+)
+
+tfb = tfp.bijectors
+
+
+class EmbeddingLayer(layers.Layer):
+    """Embeddings of categories.
+
+    Parameters
+    ----------
+    input_dim : int
+        Number of categories.
+    output_dim : int
+        Dimension of the embeddings.
+    unit_norm : bool
+        Should the embeddings have unit norm? If so, they are calculated
+        from :code:`output_dim - 1` learnable values with an inverse
+        stereographic projection.
+    """
+
+    def __init__(
+        self, input_dim: int, output_dim: int, *, unit_norm: bool, **kwargs
+    ) -> None:
+        super().__init__(**kwargs)
+        if unit_norm:
+            output_dim = output_dim - 1
+        self.embedding_layer = layers.Embedding(
+            input_dim=input_dim, output_dim=output_dim
+        )
+        self.unit_norm = unit_norm
+
+    def _project(self, x: tf.Tensor) -> tf.Tensor:
+        if not self.unit_norm:
+            return x
+        norm_sq = tf.reduce_sum(tf.square(x), axis=-1, keepdims=True)
+        return tf.concat([2 * x, norm_sq - 1], axis=-1) / (norm_sq + 1)
+
+    def call(self, inputs: tf.Tensor) -> tf.Tensor:
+        return self._project(self.embedding_layer(inputs))
+
+    @property
+    def embeddings(self) -> tf.Tensor:
+        """Embedding of each category."""
+        return self._project(self.embedding_layer.embeddings)
+
+
+class SessionDeviationLayer(layers.Layer):
+    """Session-specific deviations of a parameter from its group value.
+
+    The deviation of each session and state is a magnitude times a map. The
+    map is decoded from the session embedding and an embedding of the group
+    parameter (the spatial embedding), and normalized. The magnitude is the
+    mean of a gamma posterior, :code:`concentration / rate`, with an
+    exponential prior whose rate is decoded from the embeddings.
+
+    Parameters
+    ----------
+    n_states : int
+        Number of states/modes.
+    n_sessions : int
+        Number of sessions.
+    n_features : int
+        Number of elements in the (flattened) parameter of each state.
+    spatial_embeddings_dim : int
+        Dimension of the spatial embeddings.
+    epsilon : float
+        Value added to the gamma and exponential parameters.
+    n_layers, n_units, normalization, activation, dropout, regularizer, \
+    regularizer_factor
+        Settings for the decoder (:code:`MultiLayerPerceptronLayer`).
+    """
+
+    def __init__(
+        self,
+        n_states: int,
+        n_sessions: int,
+        n_features: int,
+        *,
+        spatial_embeddings_dim: int,
+        epsilon: float,
+        n_layers: int,
+        n_units: int,
+        normalization: Optional[str],
+        activation: Optional[str],
+        dropout: float,
+        regularizer: Optional[str],
+        regularizer_factor: float,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.epsilon = epsilon
+        self.spatial_embeddings = layers.Dense(
+            spatial_embeddings_dim, name="spatial_embeddings"
+        )
+        self.decoder = MultiLayerPerceptronLayer(
+            n_layers=n_layers,
+            n_units=n_units,
+            normalization=normalization,
+            activation=activation,
+            dropout=dropout,
+            regularizer=regularizer,
+            regularizer_factor=regularizer_factor,
+            name="decoder",
+        )
+        self.map = layers.Dense(n_features, name="map")
+        self.map_normalization = layers.LayerNormalization(
+            axis=-1, scale=False, name="map_normalization"
+        )
+        shape = (n_sessions, n_states, 1)
+
+        def initializer(value):
+            return lambda: tfp.math.softplus_inverse(
+                value
+            ) + initializers.TruncatedNormal(mean=0.0, stddev=0.1)(shape)
+
+        self.magnitude_concentration = ParameterLayer(
+            shape, initializer(1e-2), name="magnitude_concentration"
+        )
+        self.magnitude_rate = ParameterLayer(
+            shape, initializer(5.0), name="magnitude_rate"
+        )
+        self.prior_rate = layers.Dense(1, activation="softplus", name="prior_rate")
+
+    def call(
+        self,
+        group_parameter: tf.Tensor,
+        embeddings: tf.Tensor,
+        training: Optional[bool] = None,
+    ) -> Tuple[tf.Tensor, tf.Tensor]:
+        """Deviations and the KL divergence of the magnitudes.
+
+        Parameters
+        ----------
+        group_parameter : tf.Tensor
+            Flattened group parameter. Shape is (n_states, n_features).
+        embeddings : tf.Tensor
+            Session embeddings. Shape is (n_sessions, embeddings_dim).
+        training : bool, optional
+            Training mode (for dropout).
+
+        Returns
+        -------
+        deviations : tf.Tensor
+            Shape is (n_sessions, n_states, n_features).
+        kl : tf.Tensor
+            KL divergence between the posterior and prior of the magnitudes.
+        """
+        spatial_embeddings = self.spatial_embeddings(group_parameter)
+        n_sessions = tf.shape(embeddings)[0]
+        n_states = tf.shape(spatial_embeddings)[0]
+        concat_embeddings = tf.concat(
+            [
+                tf.broadcast_to(
+                    embeddings[:, tf.newaxis],
+                    [n_sessions, n_states, tf.shape(embeddings)[-1]],
+                ),
+                tf.broadcast_to(
+                    spatial_embeddings[tf.newaxis],
+                    [n_sessions, n_states, tf.shape(spatial_embeddings)[-1]],
+                ),
+            ],
+            axis=-1,
+        )
+        decoded = self.decoder(concat_embeddings, training=training)
+        deviation_map = self.map_normalization(self.map(decoded))
+
+        concentration = ops.add_epsilon(
+            tf.nn.softplus(self.magnitude_concentration.value()), self.epsilon
+        )
+        rate = ops.add_epsilon(
+            tf.nn.softplus(self.magnitude_rate.value()), self.epsilon
+        )
+        prior_rate = ops.add_epsilon(self.prior_rate(decoded), self.epsilon)
+        posterior = tfp.distributions.Gamma(concentration=concentration, rate=rate)
+        prior = tfp.distributions.Exponential(rate=prior_rate)
+        kl = tf.reduce_sum(tfp.distributions.kl_divergence(posterior, prior))
+
+        return (concentration / rate) * deviation_map, kl
+
+    def regularization(self) -> tf.Tensor:
+        """Regularization of the decoder."""
+        return self.decoder.regularization()
+
+
+class SessionMVNLayer(layers.Layer):
+    """Multivariate normal observation model with session-specific means and
+    covariances.
+
+    The session-specific parameters are the group parameters plus a
+    deviation for each session (:code:`SessionDeviationLayer`). The
+    covariance deviations are added to the flattened Cholesky factors.
+
+    Parameters
+    ----------
+    n_states : int
+        Number of states/modes.
+    n_channels : int
+        Number of channels.
+    session_labels : list of osl_dynamics.data.SessionLabels
+        Labels for each session. The session embedding is the sum of the
+        embeddings of its labels.
+    embeddings_dim : int
+        Dimension of the session embeddings.
+    spatial_embeddings_dim : int
+        Dimension of the spatial embeddings.
+    unit_norm_embeddings : bool
+        Should the embeddings of categorical labels have unit norm?
+    learn_means : bool
+        Should the means be trainable? If not, the means have no deviations.
+    learn_covariances : bool
+        Should the covariances be trainable? If not, the covariances have no
+        deviations.
+    initial_means : np.ndarray, optional
+        Initial group means.
+    initial_covariances : np.ndarray, optional
+        Initial group covariances.
+    covariances_epsilon : float, optional
+        Value added to the diagonal of the covariances.
+    means_regularizer : callable, optional
+        Regularizer for the group means.
+    covariances_regularizer : callable, optional
+        Regularizer for the group covariances.
+    deviation_kwargs : dict, optional
+        Settings for the decoders of the deviations (see
+        :code:`MultiLayerPerceptronLayer`).
+    """
+
+    def __init__(
+        self,
+        n_states: int,
+        n_channels: int,
+        *,
+        session_labels: list,
+        embeddings_dim: int,
+        spatial_embeddings_dim: int,
+        unit_norm_embeddings: bool,
+        learn_means: bool,
+        learn_covariances: bool,
+        initial_means: Optional[np.ndarray] = None,
+        initial_covariances: Optional[np.ndarray] = None,
+        covariances_epsilon: float = 0.0,
+        means_regularizer: Optional[Callable] = None,
+        covariances_regularizer: Optional[Callable] = None,
+        deviation_kwargs: Optional[dict] = None,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.session_labels = session_labels
+        self.epsilon = covariances_epsilon
+        self.bijector = tfb.Chain([tfb.CholeskyOuterProduct(), tfb.FillScaleTriL()])
+        self.kl_scale = None
+
+        self.means = VectorsLayer(
+            n_states,
+            n_channels,
+            learn=learn_means,
+            initial_value=initial_means,
+            regularizer=means_regularizer,
+            name="means",
+        )
+        self.covariances = CovarianceMatricesLayer(
+            n_states,
+            n_channels,
+            learn=learn_covariances,
+            initial_value=initial_covariances,
+            epsilon=covariances_epsilon,
+            regularizer=covariances_regularizer,
+            name="covariances",
+        )
+        self.label_embeddings = {
+            label.name: (
+                EmbeddingLayer(
+                    label.n_classes,
+                    embeddings_dim,
+                    unit_norm=unit_norm_embeddings,
+                    name=f"{label.name}_embeddings",
+                )
+                if label.label_type == "categorical"
+                else layers.Dense(embeddings_dim, name=f"{label.name}_embeddings")
+            )
+            for label in session_labels
+        }
+
+        n_sessions = len(session_labels[0].values)
+        deviation_kwargs = dict(
+            n_states=n_states,
+            n_sessions=n_sessions,
+            spatial_embeddings_dim=spatial_embeddings_dim,
+            epsilon=covariances_epsilon,
+            **(deviation_kwargs or {}),
+        )
+        self.means_deviation = None
+        self.covariances_deviation = None
+        if learn_means:
+            self.means_deviation = SessionDeviationLayer(
+                n_features=n_channels, name="means_deviation", **deviation_kwargs
+            )
+        if learn_covariances:
+            self.covariances_deviation = SessionDeviationLayer(
+                n_features=n_channels * (n_channels + 1) // 2,
+                name="covariances_deviation",
+                **deviation_kwargs,
+            )
+
+    def session_embeddings(self) -> tf.Tensor:
+        """Embedding of each session. Shape is (n_sessions, embeddings_dim)."""
+        embeddings = 0.0
+        for label in self.session_labels:
+            values = tf.constant(label.values)
+            if label.label_type == "continuous":
+                values = values[:, tf.newaxis]
+            embeddings += self.label_embeddings[label.name](values)
+        return embeddings
+
+    def session_parameters(
+        self, training: Optional[bool] = None
+    ) -> Tuple[tf.Tensor, tf.Tensor, list]:
+        """Session-specific means and covariances.
+
+        Parameters
+        ----------
+        training : bool, optional
+            Training mode (for dropout).
+
+        Returns
+        -------
+        means : tf.Tensor
+            Shape is (n_sessions, n_states, n_channels).
+        covariances : tf.Tensor
+            Shape is (n_sessions, n_states, n_channels, n_channels).
+        kl : list of tf.Tensor
+            KL divergence of the deviation magnitudes of the means and
+            covariances (if they are learnt), multiplied by
+            :code:`kl_scale`.
+        """
+        embeddings = self.session_embeddings()
+        n_sessions = tf.shape(embeddings)[0]
+        group_means = self.means.value()
+        group_covariances = self.covariances.value()
+        group_kernel = self.bijector.inverse(group_covariances)
+        kl = []
+
+        means_deviations = tf.zeros(
+            tf.concat([[n_sessions], tf.shape(group_means)], axis=0)
+        )
+        if self.means_deviation is not None:
+            means_deviations, means_kl = self.means_deviation(
+                group_means, embeddings, training=training
+            )
+            kl.append(means_kl)
+
+        covariances_deviations = tf.zeros(
+            tf.concat([[n_sessions], tf.shape(group_kernel)], axis=0)
+        )
+        if self.covariances_deviation is not None:
+            flattened = self.bijector.inverse(
+                ops.add_epsilon(group_covariances, self.epsilon, diag=True)
+            )
+            covariances_deviations, covariances_kl = self.covariances_deviation(
+                flattened, embeddings, training=training
+            )
+            kl.append(covariances_kl)
+
+        means = group_means[tf.newaxis] + means_deviations
+        covariances = ops.add_epsilon(
+            self.bijector(group_kernel[tf.newaxis] + covariances_deviations),
+            self.epsilon,
+            diag=True,
+        )
+        if training and kl and self.kl_scale is None:
+            raise ValueError(
+                "The scale of the KL loss is not set. Please run "
+                "model.set_regularizers()."
+            )
+        kl = [k * (self.kl_scale or 0.0) for k in kl]
+        return means, covariances, kl
+
+    def regularization(self) -> tf.Tensor:
+        """Regularization of the group parameters and the deviation decoders."""
+        reg = self.means.regularization() + self.covariances.regularization()
+        for deviation in [self.means_deviation, self.covariances_deviation]:
+            if deviation is not None:
+                reg += deviation.regularization()
+        return reg
