@@ -8,11 +8,11 @@ import tensorflow as tf
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MarkovChainLayer
-from osl_dynamics.models.base import (
+from osl_dynamics.models.base.model import (
     KerasModelBase,
     ModelBase,
 )
-from osl_dynamics.models.configs import MarkovConfig
+from osl_dynamics.models.base.configs import MarkovConfig
 from osl_dynamics.simulation import HMM
 from osl_dynamics.utils import array_ops
 from osl_dynamics.utils.progress import progress

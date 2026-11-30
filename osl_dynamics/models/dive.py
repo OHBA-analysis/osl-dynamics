@@ -11,12 +11,12 @@ import tensorflow as tf
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import SessionMVNLayer
 from osl_dynamics.models import dynemo
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     SessionConfig,
     document_parameters,
 )
-from osl_dynamics.models.observation import SessionMVNMixin
-from osl_dynamics.models.variational_base import VariationalModelBase
+from osl_dynamics.models.base.observation import SessionMVNMixin
+from osl_dynamics.models.base.variational import VariationalModelBase
 
 
 @document_parameters

@@ -29,8 +29,8 @@ from osl_dynamics.inference.callbacks import (
     latest_checkpoint,
 )
 from osl_dynamics.inference.layers import MarkovChainLayer, ParameterLayer
-from osl_dynamics.models.configs import ConfigBase
-from osl_dynamics.models.initialization import InitializationMixin
+from osl_dynamics.models.base.configs import ConfigBase
+from osl_dynamics.models.base.initialization import InitializationMixin
 from osl_dynamics.utils.logger import set_logging_level
 from osl_dynamics.utils.misc import NumpyLoader
 from osl_dynamics.utils.tables import HTMLTable, LatexTable

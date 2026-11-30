@@ -12,7 +12,7 @@ import tensorflow as tf
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import MixtureMVNLayer, ParameterLayer, RNNLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     AlphaTemperatureConfig,
     ConfigBase,
     MVNConfig,
@@ -20,11 +20,11 @@ from osl_dynamics.models.configs import (
     VariationalConfig,
     document_parameters,
 )
-from osl_dynamics.models.variational_base import (
+from osl_dynamics.models.base.variational import (
     VariationalKerasModelBase,
     VariationalModelBase,
 )
-from osl_dynamics.models.observation import MVNMixin
+from osl_dynamics.models.base.observation import MVNMixin
 from osl_dynamics.utils.progress import progress
 
 

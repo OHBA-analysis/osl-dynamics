@@ -14,12 +14,12 @@ from scipy.optimize import minimize
 from scipy.special import digamma, gammaln
 
 from osl_dynamics.inference.layers import DirichletLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     ConfigBase,
     MarkovConfig,
     document_parameters,
 )
-from osl_dynamics.models.markov_base import (
+from osl_dynamics.models.base.markov import (
     MarkovKerasModelBase,
     MarkovModelBase,
 )

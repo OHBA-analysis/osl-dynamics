@@ -7,11 +7,11 @@ and a ``Model`` class.
 Code structure
 --------------
 
-Each model is built from three parts:
+Each model module (e.g. :py:mod:`~osl_dynamics.models.hmm`) defines three
+classes:
 
 - ``Config``: a dataclass with the settings. It combines groups of settings
-  shared by several models, which are all in
-  :py:mod:`~osl_dynamics.models.configs`.
+  shared by several models.
 - ``KerasModel``: a Keras model whose layers (attributes such as ``obs_model``,
   ``markov_chain``, ``inference_rnn`` and ``model_rnn``) are built from the
   config. Its ``call`` method returns the loss terms (``ll_loss`` and, for
@@ -19,23 +19,8 @@ Each model is built from three parts:
 - ``Model``: the class used to train and analyze the model. It holds the
   config and the Keras model (``model.keras_model``).
 
-The base classes are:
-
-- :py:mod:`~osl_dynamics.models.base`: ``KerasModelBase`` (training step)
-  and ``ModelBase`` (``fit``, ``train``, ``freeze``,
-  ``save``/``load``, etc.).
-- :py:mod:`~osl_dynamics.models.markov_base`: models with a hidden Markov
-  chain (HMM, HMM-Poisson, HMM-Dirichlet, HIVE). The posterior of the states
-  is calculated with the Baum-Welch algorithm and the transition probability
-  matrix is updated with an exponential moving average.
-- :py:mod:`~osl_dynamics.models.variational_base`: models trained with
-  amortized variational inference (DyNeMo, SC-DyNeMo, DyNeStE, M-DyNeMo,
-  DIVE).
-- :py:class:`~osl_dynamics.models.initialization.InitializationMixin`:
-  initialization methods of every model (multi-start: candidate
-  initializations are trained briefly and the best is kept).
-- :py:mod:`~osl_dynamics.models.observation`: getters, setters and
-  regularizers shared by models with the same observation model.
+The base classes and shared settings are in
+:py:mod:`~osl_dynamics.models.base`.
 
 .. list-table::
    :header-rows: 1
@@ -138,7 +123,7 @@ try:
         dyneste,
         hmm_dirichlet,
     )
-    from osl_dynamics.models.base import ModelBase
+    from osl_dynamics.models.base.model import ModelBase
 except ImportError as error:
     _package = _missing_tensorflow_package(error)
     if _package is None:

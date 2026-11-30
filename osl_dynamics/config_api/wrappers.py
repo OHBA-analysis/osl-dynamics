@@ -1905,7 +1905,7 @@ def plot_dynemo_network_summary_stats(data, output_dir: str) -> None:
         )
 
     # Get the config used to create the model
-    from osl_dynamics.models.base import ModelBase
+    from osl_dynamics.models.base.model import ModelBase
 
     config, _ = ModelBase.load_config(model_dir)
 
@@ -2153,7 +2153,7 @@ def plot_burst_summary_stats(
     stc = modes.argmax_time_courses(alp)
 
     # Get the config used to create the model
-    from osl_dynamics.models.base import ModelBase
+    from osl_dynamics.models.base.model import ModelBase
 
     model_config, _ = ModelBase.load_config(model_dir)
 

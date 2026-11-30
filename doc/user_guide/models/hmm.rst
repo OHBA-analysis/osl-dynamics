@@ -93,12 +93,12 @@ The cost function is the **variational free energy**,
 .. math::
     \mathcal{F} = \mathbb{E}_{q(s_{1:T})} \left[ \log q(s_{1:T}) - \log p(x_{1:T}, s_{1:T}) \right],
 
-which :meth:`model.free_energy <osl_dynamics.models.markov_base.MarkovModelBase.free_energy>` calculates. A lower free energy is a better fit, so it can be used to compare runs. A derivation of the cost function is :download:`here <images/hmm-cost-function.pdf>` (note, it uses different symbols to this page).
+which :meth:`model.free_energy <osl_dynamics.models.base.MarkovModelBase.free_energy>` calculates. A lower free energy is a better fit, so it can be used to compare runs. A derivation of the cost function is :download:`here <images/hmm-cost-function.pdf>` (note, it uses different symbols to this page).
 
 Initialization and Hyperparameters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-We recommend initializing the HMM with :meth:`~osl_dynamics.models.initialization.InitializationMixin.random_state_time_course_initialization`, which trains a few short runs from random state time courses and keeps the best. For example::
+We recommend initializing the HMM with :meth:`~osl_dynamics.models.base.InitializationMixin.random_state_time_course_initialization`, which trains a few short runs from random state time courses and keeps the best. For example::
 
     from osl_dynamics.models.hmm import Config, Model
 
@@ -126,7 +126,7 @@ We also recommend training several runs and keeping the one with the lowest free
 The State Time Course
 ^^^^^^^^^^^^^^^^^^^^^
 
-After training, :meth:`model.get_gamma <osl_dynamics.models.markov_base.MarkovModelBase.get_gamma>` returns the state probability time course (the marginal posterior), :math:`\gamma_{kt} = q(s_t = k)`, for each session. For a state time course with one state active at each time point, take the most probable state at each time point, the maximum a posteriori (MAP) estimate, with :func:`~osl_dynamics.inference.modes.argmax_time_courses`, or the most probable sequence of states with :meth:`model.get_viterbi_path <osl_dynamics.models.markov_base.MarkovModelBase.get_viterbi_path>`. The learned parameters are returned by :meth:`~osl_dynamics.models.hmm.Model.get_means`, :meth:`~osl_dynamics.models.hmm.Model.get_covariances`, :meth:`~osl_dynamics.models.markov_base.MarkovModelBase.get_trans_prob` and :meth:`~osl_dynamics.models.markov_base.MarkovModelBase.get_initial_state_probs`. See the :doc:`Getting the Inferred Parameters tutorial </tutorials_build/3-5_hmm_dynemo_get_inf_params>`.
+After training, :meth:`model.get_gamma <osl_dynamics.models.base.MarkovModelBase.get_gamma>` returns the state probability time course (the marginal posterior), :math:`\gamma_{kt} = q(s_t = k)`, for each session. For a state time course with one state active at each time point, take the most probable state at each time point, the maximum a posteriori (MAP) estimate, with :func:`~osl_dynamics.inference.modes.argmax_time_courses`, or the most probable sequence of states with :meth:`model.get_viterbi_path <osl_dynamics.models.base.MarkovModelBase.get_viterbi_path>`. The learned parameters are returned by :meth:`~osl_dynamics.models.hmm.Model.get_means`, :meth:`~osl_dynamics.models.hmm.Model.get_covariances`, :meth:`~osl_dynamics.models.base.MarkovModelBase.get_trans_prob` and :meth:`~osl_dynamics.models.base.MarkovModelBase.get_initial_state_probs`. See the :doc:`Getting the Inferred Parameters tutorial </tutorials_build/3-5_hmm_dynemo_get_inf_params>`.
 
 Canonical HMM Networks
 ^^^^^^^^^^^^^^^^^^^^^^

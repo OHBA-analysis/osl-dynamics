@@ -6,7 +6,7 @@ import numpy as np
 import tensorflow as tf
 
 from osl_dynamics.data import TrainingData
-from osl_dynamics.models.base import (
+from osl_dynamics.models.base.model import (
     KerasModelBase,
     ModelBase,
 )

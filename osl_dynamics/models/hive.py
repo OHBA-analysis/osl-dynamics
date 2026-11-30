@@ -10,7 +10,7 @@ import tensorflow as tf
 
 from osl_dynamics.inference import ops
 from osl_dynamics.inference.layers import SessionMVNLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     ConfigBase,
     KLAnnealingConfig,
     MVNConfig,
@@ -18,11 +18,11 @@ from osl_dynamics.models.configs import (
     SessionConfig,
     document_parameters,
 )
-from osl_dynamics.models.markov_base import (
+from osl_dynamics.models.base.markov import (
     MarkovKerasModelBase,
     MarkovModelBase,
 )
-from osl_dynamics.models.observation import SessionMVNMixin
+from osl_dynamics.models.base.observation import SessionMVNMixin
 
 
 @document_parameters

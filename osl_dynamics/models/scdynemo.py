@@ -15,7 +15,7 @@ from osl_dynamics.inference.layers import (
     OscillatorCovarianceMatricesLayer,
 )
 from osl_dynamics.models import dynemo
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     document_parameters,
 )
 

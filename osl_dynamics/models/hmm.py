@@ -20,17 +20,17 @@ import numpy as np
 from osl_dynamics.analysis.post_hoc import hmm_dual_estimation
 from osl_dynamics.data import TrainingData
 from osl_dynamics.inference.layers import MVNLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     ConfigBase,
     MVNConfig,
     MarkovConfig,
     document_parameters,
 )
-from osl_dynamics.models.markov_base import (
+from osl_dynamics.models.base.markov import (
     MarkovKerasModelBase,
     MarkovModelBase,
 )
-from osl_dynamics.models.observation import MVNMixin
+from osl_dynamics.models.base.observation import MVNMixin
 
 
 @document_parameters

@@ -14,13 +14,13 @@ from osl_dynamics.data import TrainingData
 import osl_dynamics.data.tf as dtf
 from osl_dynamics.inference import ops, regularizers
 from osl_dynamics.inference.layers import MultiDynamicMVNLayer, RNNLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     ConfigBase,
     RNNConfig,
     VariationalConfig,
     document_parameters,
 )
-from osl_dynamics.models.variational_base import (
+from osl_dynamics.models.base.variational import (
     VariationalKerasModelBase,
     VariationalModelBase,
 )

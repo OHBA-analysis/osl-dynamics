@@ -6,12 +6,12 @@ from typing import List
 import numpy as np
 
 from osl_dynamics.inference.layers import PoissonLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     ConfigBase,
     MarkovConfig,
     document_parameters,
 )
-from osl_dynamics.models.markov_base import (
+from osl_dynamics.models.base.markov import (
     MarkovKerasModelBase,
     MarkovModelBase,
 )

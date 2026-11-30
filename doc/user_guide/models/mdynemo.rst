@@ -54,7 +54,7 @@ The number of power modes (``n_modes``) and FC modes (``n_correlation_modes``) c
 Training
 --------
 
-M-DyNeMo in osl-dynamics [1] is trained in the same way as :doc:`DyNeMo <dynemo>`, with **amortized variational inference**: a bidirectional inference RNN predicts the posterior for both sets of logits from the data, and the cost function is the variational free energy, with a KL divergence term for each set of logits. KL annealing (``kl_annealing=True``) can be used. The recommended initialization is :meth:`~osl_dynamics.models.initialization.InitializationMixin.random_subset_initialization` (the default ``init_method``), and :meth:`model.train <osl_dynamics.models.base.ModelBase.train>` runs it before ``fit``.
+M-DyNeMo in osl-dynamics [1] is trained in the same way as :doc:`DyNeMo <dynemo>`, with **amortized variational inference**: a bidirectional inference RNN predicts the posterior for both sets of logits from the data, and the cost function is the variational free energy, with a KL divergence term for each set of logits. KL annealing (``kl_annealing=True``) can be used. The recommended initialization is :meth:`~osl_dynamics.models.base.InitializationMixin.random_subset_initialization` (the default ``init_method``), and :meth:`model.train <osl_dynamics.models.base.ModelBase.train>` runs it before ``fit``.
 
 The standard deviations, correlations and means are learned if ``learn_standard_deviations``, ``learn_correlations`` and ``learn_means`` are ``True``. They are returned by :meth:`~osl_dynamics.models.mdynemo.Model.get_means`, :meth:`~osl_dynamics.models.mdynemo.Model.get_standard_deviations` and :meth:`~osl_dynamics.models.mdynemo.Model.get_correlations`. For example::
 
@@ -89,7 +89,7 @@ where ``data`` is a :class:`~osl_dynamics.data.Data` object.
 Post-hoc Analysis
 -----------------
 
-:meth:`model.get_alpha <osl_dynamics.models.variational_base.VariationalModelBase.get_alpha>` returns both sets of mixing coefficients: the power mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients, :math:`\beta_{jt}`. Each set can be analyzed in the same way as the :doc:`DyNeMo <dynemo>` mixing coefficients:
+:meth:`model.get_alpha <osl_dynamics.models.base.VariationalModelBase.get_alpha>` returns both sets of mixing coefficients: the power mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients, :math:`\beta_{jt}`. Each set can be analyzed in the same way as the :doc:`DyNeMo <dynemo>` mixing coefficients:
 
 - **Re-weighting** with :func:`~osl_dynamics.inference.modes.reweight_mtc`, which accounts for the size of each mode's covariance or correlations.
 - **Summary statistics**, e.g. the mean, standard deviation or kurtosis of the mixing coefficients, or the HMM summary statistics after binarizing them with :func:`~osl_dynamics.inference.modes.gmm_time_courses`.

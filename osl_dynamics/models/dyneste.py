@@ -12,18 +12,18 @@ import tensorflow_probability as tfp
 
 from osl_dynamics.inference import ops, schedules
 from osl_dynamics.inference.layers import MVNLayer, RNNLayer
-from osl_dynamics.models.configs import (
+from osl_dynamics.models.base.configs import (
     ConfigBase,
     MVNConfig,
     RNNConfig,
     VariationalConfig,
     document_parameters,
 )
-from osl_dynamics.models.variational_base import (
+from osl_dynamics.models.base.variational import (
     VariationalKerasModelBase,
     VariationalModelBase,
 )
-from osl_dynamics.models.observation import MVNMixin
+from osl_dynamics.models.base.observation import MVNMixin
 from osl_dynamics.utils.progress import progress
 
 
