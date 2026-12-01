@@ -244,8 +244,11 @@ class MarkovChainLayer(layers.Layer):
         r"""Entropy of the posterior, averaged over sequences.
 
         .. math::
-            \sum_{t=1}^{T-1} \int q(s_t, s_{t+1}) \log q(s_t, s_{t+1})
-            ds_t ds_{t+1} - \sum_{t=2}^{T-1} \int q(s_t) \log q(s_t) ds_t
+            -\sum_{t=1}^{T-1} \int q(s_t, s_{t+1}) \log q(s_t, s_{t+1})
+            ds_t ds_{t+1} + \sum_{t=2}^{T-1} \int q(s_t) \log q(s_t) ds_t
+
+        For sequences with one time point, this is
+        :math:`-\int q(s_1) \log q(s_1) ds_1`.
 
         Parameters
         ----------
@@ -259,9 +262,11 @@ class MarkovChainLayer(layers.Layer):
         -------
         entropy : float
         """
+        if xi.shape[1] == 0:
+            return -np.mean(np.sum(xlogy(gamma, gamma), axis=(1, 2)))
         first_term = np.sum(xlogy(xi, xi), axis=(1, 2, 3))
         second_term = np.sum(xlogy(gamma, gamma)[:, 1:-1, :], axis=(1, 2))
-        return np.mean(first_term - second_term)
+        return -np.mean(first_term - second_term)
 
     def expected_log_prior(self, gamma: np.ndarray, xi: np.ndarray) -> float:
         r"""Expected log-prior of the states under the posterior, averaged over

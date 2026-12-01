@@ -3,7 +3,10 @@
 The data is split into windows of :code:`window_size` samples and the hidden
 state is constant within a window. :code:`sequence_length` is the number of
 windows in each sequence. The log-likelihood of a state for a window is the
-mean log-density of the samples in the window.
+mean log-density of the samples in the window. This is a tempered likelihood
+(the mean rather than the sum over the samples), so the free energy and
+evidence are those of the tempered model, not of the joint density of the
+samples in each window.
 """
 
 from dataclasses import dataclass
@@ -29,6 +32,10 @@ from osl_dynamics.models.base.markov import (
 @dataclass
 class Config(ConfigBase, MarkovConfig):
     """Settings for HMM-Dirichlet.
+
+    The log-likelihood of a window is the mean (not the sum) of the
+    log-densities of its samples, so the free energy and evidence are those of
+    this tempered model.
 
     Parameters
     ----------

@@ -381,7 +381,8 @@ class DirichletLayer(layers.Layer):
         self.built = True
 
     def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
-        """Log-likelihood of each state for each window.
+        """Log-likelihood of each state for each window: the mean of the
+        log-densities of the samples in the window.
 
         Parameters
         ----------

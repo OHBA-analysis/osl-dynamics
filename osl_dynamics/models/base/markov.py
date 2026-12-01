@@ -294,7 +294,7 @@ class MarkovModelBase(ModelBase):
                 entropy = chain.entropy(gamma, xi) * scale
                 prior = chain.expected_log_prior(gamma, xi) * scale
                 losses = sum(outputs[name] for name in self.keras_model.loss_names)
-                free_energy.append(losses + entropy - prior)
+                free_energy.append(losses - entropy - prior)
                 weights.append(batch["data"].shape[0])
             return np.average(free_energy, weights=weights)
 
