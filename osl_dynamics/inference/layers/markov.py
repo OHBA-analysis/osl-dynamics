@@ -232,7 +232,14 @@ class MarkovChainLayer(layers.Layer):
             denominator = tf.expand_dims(sum_gamma / n, axis=-1) + tf.reduce_sum(
                 self.trans_prob_prior, axis=-1, keepdims=True
             )
-            ema(self.trans_prob, numerator / denominator)
+            # A state without posterior probability keeps its transition
+            # probabilities
+            estimate = tf.where(
+                denominator > 0,
+                numerator / denominator,
+                tf.cast(self.trans_prob, tf.float64),
+            )
+            ema(self.trans_prob, estimate)
 
         if self.learn_initial_state_probs:
             n = tf.cast(tf.shape(gamma)[0], tf.float64)

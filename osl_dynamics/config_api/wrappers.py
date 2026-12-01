@@ -589,7 +589,7 @@ def train_hive(
 
     _logger.info("Building model")
 
-    # SE-HMM config
+    # HIVE config
     default_config_kwargs = {
         "n_channels": data.n_channels,
         "n_sessions": data.n_sessions,
@@ -615,7 +615,6 @@ def train_hive(
 
     default_init_kwargs = {"n_init": 10, "n_epochs": 2}
     init_kwargs = override_dict_defaults(default_init_kwargs, init_kwargs)
-    _logger.info(f"Using init_kwargs: {init_kwargs}")
 
     # Initialize and train HIVE
     _logger.info(f"Using config_kwargs: {config_kwargs}")

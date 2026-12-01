@@ -105,9 +105,9 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
     def __post_init__(self) -> None:
         self.load_arrays()
         self.validate_rnn_parameters()
+        self.validate_dimension_parameters()
         self.validate_observation_model_parameters()
         self.validate_kl_annealing_parameters()
-        self.validate_dimension_parameters()
         self.validate_training_parameters()
 
     def validate_observation_model_parameters(self) -> None:

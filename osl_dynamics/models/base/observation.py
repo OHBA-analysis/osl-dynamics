@@ -85,7 +85,7 @@ class MVNMixin:
         return 2 * self.config.n_channels
 
     def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
-        """The mean (if means are learnt) and the upper triangle of the
+        """The mean (if means are learned) and the upper triangle of the
         covariance of each state's samples."""
         n_channels = self.config.n_channels
         covariances = np.stack(

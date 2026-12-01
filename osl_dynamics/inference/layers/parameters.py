@@ -50,7 +50,6 @@ class ParameterLayer(layers.Layer):
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
-        self.learn = learn
         self.regularizer = regularizer
         self.initializer = initializer
         self.initial_kernel = None
@@ -196,9 +195,9 @@ class CovarianceMatricesLayer(ParameterLayer):
     learn : bool
         Should the matrices be trainable?
     initial_value : np.ndarray, optional
-        Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to random matrices
-        close to the identity if :code:`learn=True` and the identity
-        otherwise.
+        Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to
+        random matrices close to the identity if :code:`learn=True` and the
+        identity otherwise.
     epsilon : float, optional
         Value added to the diagonal of the matrices.
     regularizer : callable, optional
@@ -259,9 +258,9 @@ class CorrelationMatricesLayer(ParameterLayer):
     learn : bool
         Should the matrices be trainable?
     initial_value : np.ndarray, optional
-        Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to random matrices
-        close to the identity if :code:`learn=True` and the identity
-        otherwise.
+        Initial value. Shape must be (n_matrices, n_rows, n_rows). Defaults to
+        random matrices close to the identity if :code:`learn=True` and the
+        identity otherwise.
     epsilon : float, optional
         Value added to the diagonal of the matrices.
     regularizer : callable, optional
@@ -324,9 +323,9 @@ class DiagonalMatricesLayer(ParameterLayer):
     learn : bool
         Should the matrices be trainable?
     initial_value : np.ndarray, optional
-        Initial value. Shape must be (n_matrices, n_rows, n_rows) or (n_matrices, n_rows) for the diagonals.
-        Defaults to random values close to one if :code:`learn=True` and ones
-        otherwise.
+        Initial value. Shape must be (n_matrices, n_rows, n_rows) or
+        (n_matrices, n_rows) for the diagonals. Defaults to random values
+        close to one if :code:`learn=True` and ones otherwise.
     epsilon : float, optional
         Value added to the diagonal.
     regularizer : callable, optional
@@ -485,8 +484,8 @@ class ConcentrationLayer(ParameterLayer):
     learn : bool
         Should the concentrations be trainable?
     initial_value : np.ndarray, optional
-        Initial value. Shape must be (n_distributions, n_categories) and all values must be greater
-        than epsilon.
+        Initial value. Shape must be (n_distributions, n_categories) and all
+        values must be greater than epsilon.
     epsilon : float, optional
         Value added after the softplus.
     """

@@ -1,8 +1,6 @@
 """Generative models.
 
-This subpackage contains all the models implemented in osl-dynamics. Each
-model module (e.g. ``hmm.py``, ``dynemo.py``) defines a ``Config`` dataclass
-and a ``Model`` class.
+This subpackage contains all the models implemented in osl-dynamics.
 
 Code structure
 --------------
@@ -81,8 +79,6 @@ Python example scripts
 
 import re
 
-import yaml
-
 _TENSORFLOW_PACKAGES = ("tensorflow", "tensorflow_probability", "tf_keras", "keras")
 
 _TENSORFLOW_INSTALL_MESSAGE = """\
@@ -144,16 +140,18 @@ models = {
 }
 
 
-from osl_dynamics.utils import misc
-
-
-def load(dirname: str, single_gpu: bool = True) -> ModelBase:
+def load(
+    dirname: str, from_checkpoint: bool = False, single_gpu: bool = True
+) -> ModelBase:
     """Load model.
 
     Parameters
     ----------
     dirname : str
         Path to directory where the config.yml and weights are stored.
+    from_checkpoint : bool, optional
+        Should we load the weights from the latest checkpoint in
+        :code:`<dirname>/checkpoints`?
     single_gpu : bool, optional
         Should we compile the model on a single GPU?
 
@@ -162,8 +160,7 @@ def load(dirname: str, single_gpu: bool = True) -> ModelBase:
     model : osl_dynamics.models.base.ModelBase
         Model object.
     """
-    with open(f"{dirname}/config.yml", "r") as file:
-        config_dict = yaml.load(file, misc.NumpyLoader)
+    config_dict, _ = ModelBase.load_config(dirname)
 
     if "model_name" not in config_dict:
         raise ValueError(
@@ -179,4 +176,6 @@ def load(dirname: str, single_gpu: bool = True) -> ModelBase:
             f"Options are {', '.join(models.keys())}"
         )
 
-    return model_type.load(dirname, single_gpu=single_gpu)
+    return model_type.load(
+        dirname, from_checkpoint=from_checkpoint, single_gpu=single_gpu
+    )

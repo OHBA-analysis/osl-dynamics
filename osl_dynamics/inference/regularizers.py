@@ -37,6 +37,7 @@ class InverseWishart:
     """
 
     def __init__(self, nu: float, psi: np.ndarray, strength: float) -> None:
+        psi = np.asarray(psi, dtype=np.float32)
         _check_positive_definite(psi, "psi")
         self.n_channels = psi.shape[-1]
         if not nu > self.n_channels - 1:
@@ -69,6 +70,8 @@ class MultivariateNormal:
     """
 
     def __init__(self, mu: np.ndarray, sigma: np.ndarray, strength: float) -> None:
+        mu = np.asarray(mu, dtype=np.float32)
+        sigma = np.asarray(sigma, dtype=np.float32)
         if mu.ndim != 1:
             raise ValueError("mu must be a 1D array.")
         _check_positive_definite(sigma, "sigma")
@@ -138,13 +141,15 @@ class LogNormal:
     """
 
     def __init__(self, mu: np.ndarray, sigma: np.ndarray, strength: float) -> None:
+        mu = np.asarray(mu, dtype=np.float32)
+        sigma = np.asarray(sigma, dtype=np.float32)
         if mu.ndim != 1:
             raise ValueError("mu must be a 1D array.")
         if sigma.ndim != 1:
             raise ValueError("sigma must be a 1D array.")
         if mu.shape[0] != sigma.shape[0]:
             raise ValueError("mu and sigma must have the same length.")
-        if np.any(sigma < 0):
+        if not np.all(sigma > 0):
             raise ValueError("Entries of sigma must be positive.")
         self.mu = mu
         self.sigma = sigma

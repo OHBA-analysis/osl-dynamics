@@ -17,8 +17,7 @@ initial parameters (:code:`None` to start from the parameters given by
 :code:`initialization` runs the method named by :code:`config.init_method`.
 The random state time course initialization uses the hooks
 :code:`_state_features` and :code:`_set_parameters_from_features`, which
-models
-with a supported observation model implement.
+models with a supported observation model implement.
 """
 
 import logging
@@ -434,7 +433,7 @@ class InitializationMixin:
         covariances.
 
         Assumes zero-mean data (the means are not initialized). If the
-        covariances are not learnt or :code:`initial_covariances` were
+        covariances are not learned or :code:`initial_covariances` were
         passed, the covariances are left as they are and this is the same
         as :code:`random_subset_initialization`.
 
@@ -552,10 +551,7 @@ class InitializationMixin:
 
         _logger.info("Single subject initialization")
         datasets = self.make_dataset(training_data, shuffle=True)
-        if not isinstance(datasets, list):
-            raise ValueError(
-                "training_data must be a list of Datasets or a Data object."
-            )
+
         # Pick n_init subjects at random
         subjects = np.random.choice(len(datasets), n_init, replace=False)
         candidates = [(f"subject {s}", datasets[s], None) for s in subjects]

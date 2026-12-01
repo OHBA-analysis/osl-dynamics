@@ -1,4 +1,4 @@
-"""Custom Tensorflow callbacks."""
+"""Custom TensorFlow callbacks."""
 
 import logging
 import os
@@ -145,7 +145,7 @@ class SaveBestCallback(callbacks.ModelCheckpoint):
 
         Parameters
         ----------
-        epochs : int
+        epoch : int
             Integer, index of epoch.
         logs : dict, optional
             Results for this training epoch, and for the validation epoch if
@@ -189,11 +189,6 @@ class CheckpointCallback(callbacks.Callback):
 
     The model weights are saved to
     :code:`<checkpoint_dir>/ckpt-<epoch>.weights.h5`.
-
-    Note, we use Keras to save the weights rather than
-    :code:`tf.train.Checkpoint` because :code:`tf.train.Checkpoint` does not
-    find the weights of layers held in a :code:`self.layers` list, which
-    is how osl-dynamics layers store their learnable parameters.
 
     Parameters
     ----------
@@ -250,13 +245,11 @@ class SkippedStepsCallback(callbacks.Callback):
     """Callback to report training steps skipped because they were not finite.
 
     The number of steps skipped in each epoch (see
-    :code:`ModelBase.skip_non_finite_steps`) is added to the training
-    history as :code:`skipped_steps`, and a warning is logged at the end of
-    each epoch in which a step was skipped. The warning suggests cleaning
-    the data and, if more than :code:`warn_fraction` of the steps were
-    skipped, other changes to try. If every step in an epoch was skipped the
-    model can't learn, so an error is raised as it would have been before
-    steps were skipped.
+    :code:`KerasModelBase.train_step`) is added to the training history as
+    :code:`skipped_steps`, and a warning is logged at the end of each epoch
+    in which a step was skipped. The warning suggests cleaning the data and,
+    if more than :code:`warn_fraction` of the steps were skipped, other
+    changes to try. An error is raised if every step in an epoch was skipped.
 
     Parameters
     ----------
@@ -418,19 +411,21 @@ class ProgressBarCallback(callbacks.Callback):
 class TensorBoardCallback(callbacks.TensorBoard):
     """Callback to log training information to TensorBoard.
 
-    This callback extends `tf.keras.callbacks.TensorBoard` by also logging the initial weights.
+    This callback extends :code:`tf.keras.callbacks.TensorBoard` by also
+    logging the initial weights.
 
     Parameters
     ----------
     log_dir : str, optional
         Path to a directory where the log files will be written.
-        Defaults to None, in which case the logs will be written to a current directory.
+        Defaults to :code:`logs` in the current directory.
     log_initial : bool, optional
         Whether to log the initial weights or not. Defaults to True.
     step_offset : int, optional
-        Offset to add to the epoch number when logging gradients. Defaults to 0.
+        Offset to add to the epoch number when logging. Defaults to 0.
     kwargs : dict
-        Additional arguments to pass to the :code:`tf.keras.callbacks.TensorBoard` callback.
+        Additional arguments to pass to the
+        :code:`tf.keras.callbacks.TensorBoard` callback.
     """
 
     def __init__(
@@ -504,15 +499,17 @@ class GradientMonitoringCallback(tf.keras.callbacks.Callback):
         losses of the Keras model (:code:`loss_names`).
     log_dir : str, optional
         Path to a directory where gradient logs will be saved.
-        Defaults to None, in which case the logs will be written to the current directory.
+        Defaults to :code:`logs/gradients` in the current directory.
     log_as_dense : bool, optional
         Whether to log gradients as dense tensors or not. Defaults to True.
-        If False, only non-zero gradients will be logged (if the gradient is sparse).
+        If False, only non-zero gradients will be logged (if the gradient
+        is sparse).
     step_offset : int, optional
-        Offset to add to the epoch number when logging gradients. Defaults to 0.
+        Offset to add to the epoch number when logging gradients.
+        Defaults to 0.
     print_stats : bool, optional
-        Whether to print the summary statistics (mean, std, min, max, L2 norm) for each variable.
-        Defaults to False.
+        Whether to print the summary statistics (mean, std, min, max, L2
+        norm) for each variable. Defaults to False.
     """
 
     def __init__(
@@ -631,7 +628,7 @@ class GradientMonitoringCallback(tf.keras.callbacks.Callback):
 
 
 class SummaryStatsCallback(callbacks.Callback):
-    """Callback to calculate summary statistics at the end of each epoch during training.
+    """Callback to calculate summary statistics at the end of each epoch.
 
     The summary statistics (fractional occupancy, mean lifetime, mean
     interval and switching rate) are calculated from the argmax of the
@@ -666,7 +663,7 @@ class SummaryStatsCallback(callbacks.Callback):
 
         Parameters
         ----------
-        epochs : int
+        epoch : int
             Integer, index of epoch.
         logs : dict, optional
             Results for this training epoch, and for the validation epoch if

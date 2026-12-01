@@ -206,7 +206,8 @@ class KerasModelBase(tf.keras.Model):
         # Update the weights on every replica, or on none if any replica
         # had a NaN or inf (merge_call switches to the cross-replica context)
         def update(gradients):
-            self.optimizer.apply_gradients(zip(gradients, variables))
+            if any(g is not None for g in gradients):
+                self.optimizer.apply_gradients(zip(gradients, variables))
 
         def apply(strategy, finite, gradients):
             tf.cond(
@@ -401,14 +402,15 @@ class ModelBase(InitializationMixin):
             )
 
     def _retrace(self) -> None:
-        """Rebuild the training step at the start of the next fit."""
+        """Rebuild the training step and the inference functions when they
+        are next used."""
         self.keras_model.train_function = None
+        self.keras_model._infer_functions.clear()
 
     # Training
 
     def _schedules(
         self,
-        epochs: int,
         learning_rate: Optional[float],
         learning_rate_decay: Optional[float],
     ) -> Dict[str, Tuple[tf.Variable, Callable]]:
@@ -524,9 +526,7 @@ class ModelBase(InitializationMixin):
         fit_callbacks = list(callbacks or [])
         fit_callbacks.append(
             ScheduleCallback(
-                self._schedules(
-                    epochs, learning_rate, learning_rate_decay, **schedule_kwargs
-                )
+                self._schedules(learning_rate, learning_rate_decay, **schedule_kwargs)
             )
         )
         if save_best_after is not None:
@@ -661,7 +661,7 @@ class ModelBase(InitializationMixin):
         desc: str,
         **fit_kwargs,
     ) -> list:
-        """Train a copy of the model on each session.
+        """Train the model on each session.
 
         The weights are set back to their current values after each session.
 
@@ -1101,7 +1101,7 @@ class ModelBase(InitializationMixin):
             Directory containing :code:`config.yml` and the weights.
         from_checkpoint : bool, optional
             Should we load the weights from the latest checkpoint in
-            :code:`<dirname>/checkpoints`? The optimizer state is not restored.
+            :code:`<dirname>/checkpoints`?
         single_gpu : bool, optional
             Should we load the model on a single GPU?
 

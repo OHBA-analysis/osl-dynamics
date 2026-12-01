@@ -140,7 +140,6 @@ class Model(SessionMVNMixin, MarkovModelBase):
 
     def _schedules(
         self,
-        epochs: int,
         learning_rate: Optional[float],
         learning_rate_decay: Optional[float],
         kl_annealing: Optional[bool] = None,
@@ -151,7 +150,7 @@ class Model(SessionMVNMixin, MarkovModelBase):
         :code:`kl_annealing` and :code:`n_kl_annealing_epochs` override the
         config.
         """
-        values = super()._schedules(epochs, learning_rate, learning_rate_decay)
+        values = super()._schedules(learning_rate, learning_rate_decay)
         values["kl_factor"], _ = self._kl_factor_schedule(
             kl_annealing, n_kl_annealing_epochs
         )

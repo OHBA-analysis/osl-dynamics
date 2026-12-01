@@ -318,6 +318,7 @@ class SessionMVNLayer(layers.Layer):
                 name="covariances_deviation",
                 **deviation_kwargs,
             )
+        self.built = True
 
     def session_embeddings(self) -> tf.Tensor:
         """Embedding of each session. Shape is (n_sessions, embeddings_dim)."""
@@ -347,7 +348,7 @@ class SessionMVNLayer(layers.Layer):
             Shape is (n_sessions, n_states, n_channels, n_channels).
         kl : list of tf.Tensor
             KL divergence of the deviation magnitudes of the means and
-            covariances (if they are learnt), multiplied by
+            covariances (if they are learned), multiplied by
             :code:`kl_scale`.
         """
         embeddings = self.session_embeddings()

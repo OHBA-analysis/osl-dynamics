@@ -102,12 +102,11 @@ class MarkovModelBase(ModelBase):
 
     def _schedules(
         self,
-        epochs: int,
         learning_rate: Optional[float],
         learning_rate_decay: Optional[float],
     ) -> Dict[str, Tuple[tf.Variable, Callable]]:
         config = self.config
-        values = super()._schedules(epochs, learning_rate, learning_rate_decay)
+        values = super()._schedules(learning_rate, learning_rate_decay)
         values["ema_decay"] = (
             self.keras_model.ema_decay,
             lambda epoch: schedules.ema_decay(

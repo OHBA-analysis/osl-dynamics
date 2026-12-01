@@ -10,12 +10,8 @@ import tensorflow_probability as tfp
 from osl_dynamics.utils import devices
 
 
-@tf.function
 def add_epsilon(A: tf.Tensor, epsilon: float, diag: bool = False) -> tf.Tensor:
-    """Add epsilon.
-
-    Adds epsilon the the diagonal of batches of square matrices
-    or all elements of matrices.
+    """Add epsilon to the diagonal of square matrices or to every element.
 
     Parameters
     ----------
@@ -28,14 +24,9 @@ def add_epsilon(A: tf.Tensor, epsilon: float, diag: bool = False) -> tf.Tensor:
         Do we want to add epsilon to the diagonal only?
     """
     epsilon = tf.cast(epsilon, dtype=tf.float32)
-    A_shape = tf.shape(A)
     if diag:
-        # Add epsilon to the diagonal only
-        I = tf.eye(A_shape[-1])
-    else:
-        # Add epsilon to all elements
-        I = 1.0
-    return A + epsilon * I
+        return A + epsilon * tf.eye(tf.shape(A)[-1])
+    return A + epsilon
 
 
 @tf.custom_gradient

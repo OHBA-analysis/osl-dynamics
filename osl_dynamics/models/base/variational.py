@@ -37,7 +37,6 @@ class VariationalModelBase(ModelBase):
 
     def _schedules(
         self,
-        epochs: int,
         learning_rate: Optional[float],
         learning_rate_decay: Optional[float],
         kl_annealing: Optional[bool] = None,

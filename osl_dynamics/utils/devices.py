@@ -55,7 +55,7 @@ def select_gpu(gpu_numbers: Union[List[int], int]) -> None:
 
     Parameters
     ----------
-    gpu_number : list or int
+    gpu_numbers : list or int
         ID numbers for the GPU to use.
     """
     if isinstance(gpu_numbers, int):

@@ -195,7 +195,6 @@ class Model(MVNMixin, VariationalModelBase):
 
     def _schedules(
         self,
-        epochs: int,
         learning_rate: Optional[float],
         learning_rate_decay: Optional[float],
         kl_annealing: Optional[bool] = None,
@@ -209,7 +208,6 @@ class Model(MVNMixin, VariationalModelBase):
         """
         config = self.config
         values = super()._schedules(
-            epochs,
             learning_rate,
             learning_rate_decay,
             kl_annealing,

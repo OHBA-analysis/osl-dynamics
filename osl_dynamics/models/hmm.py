@@ -138,10 +138,10 @@ class Model(MVNMixin, MarkovModelBase):
         if isinstance(training_data, list):
             data = []
             for d in training_data:
-                subject_data = []
+                session_data = []
                 for batch in d:
-                    subject_data.append(np.concatenate(batch["data"]))
-                data.append(np.concatenate(subject_data))
+                    session_data.append(np.concatenate(batch["data"]))
+                data.append(np.concatenate(session_data))
         else:
             data = training_data.time_series(prepared=True, concatenate=concatenate)
 
