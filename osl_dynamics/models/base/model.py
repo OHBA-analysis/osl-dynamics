@@ -1,5 +1,6 @@
 """Base classes for models."""
 
+import dataclasses
 import inspect
 import logging
 import os
@@ -30,6 +31,7 @@ from osl_dynamics.inference.callbacks import (
     latest_checkpoint,
 )
 from osl_dynamics.inference.layers import MarkovChainLayer, ParameterLayer
+from osl_dynamics.models.base import legacy
 from osl_dynamics.models.base.configs import ConfigBase
 from osl_dynamics.models.base.initialization import InitializationMixin
 from osl_dynamics.utils.logger import set_logging_level
@@ -1120,6 +1122,9 @@ class ModelBase(InitializationMixin):
     ) -> "ModelBase":
         """Load a model saved with :code:`save`.
 
+        Models saved with osl-dynamics 3.0 to 3.9 are converted (see
+        :py:mod:`~osl_dynamics.models.base.legacy`).
+
         Parameters
         ----------
         dirname : str
@@ -1137,14 +1142,20 @@ class ModelBase(InitializationMixin):
         """
         _logger.info(f"Loading model: {dirname}")
         config_dict, version = cls.load_config(dirname)
+        is_legacy = legacy.is_legacy(config_dict)
+        if is_legacy:
+            fields = [field.name for field in dataclasses.fields(cls.config_type)]
+            config_dict = legacy.convert_config(config_dict, fields)
         if single_gpu:
             config_dict["multi_gpu"] = False
         model = cls(cls.config_type(**config_dict))
         model.osld_version = version
+        filepath = f"{dirname}/model.weights.h5"
         if from_checkpoint:
             filepath = latest_checkpoint(f"{dirname}/checkpoints")
             _logger.info(f"Loading checkpoint: {filepath}")
-            model.load_weights(filepath)
+        if is_legacy:
+            legacy.load_weights(model.keras_model, filepath)
         else:
-            model.load_weights(f"{dirname}/model.weights.h5")
+            model.load_weights(filepath)
         return model

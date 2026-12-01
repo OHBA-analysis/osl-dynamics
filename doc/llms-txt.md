@@ -170,6 +170,7 @@ Code written for earlier versions may use names that no longer exist:
 - Spectra functions no longer return tuples such as `f, psd, coh = spectral.multitaper_spectra(...)`; they return a spectra object with `.frequencies`, `.psd` and `.coherence`.
 - The `use_tfrecord` argument and the `mask_file` argument are removed.
 - osl-ephys is no longer required for M/EEG preprocessing and source reconstruction; use `osl_dynamics.meeg`.
+- Models saved with osl-dynamics 3.0 to 3.9 load with `osl_dynamics.models.load` (the config and weights are converted). For HIVE and DIVE, call `set_regularizers` after loading to include the KL loss of the session deviations in the free energy.
 - Model API (old → new):
   - HMM, HIVE, HMM-Poisson, HMM-Dirichlet: `get_alpha` → `get_gamma`; `dual_estimation(alpha=...)` → `dual_estimation(gamma=...)`.
   - `get_means_covariances()` → `get_means()` and `get_covariances()`; M-DyNeMo `get_means_stds_corrs()` → `get_means()`, `get_standard_deviations()` and `get_correlations()`.

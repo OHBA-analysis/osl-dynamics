@@ -21,6 +21,8 @@ Modules
   covariances, used by the :code:`nfindr` initialization.
 - :py:mod:`~osl_dynamics.models.base.observation`: getters, setters and
   regularizers shared by models with the same observation model.
+- :py:mod:`~osl_dynamics.models.base.legacy`: loading models saved with
+  osl-dynamics 3.0 to 3.9.
 
 All classes can be imported from :code:`osl_dynamics.models.base`.
 """
