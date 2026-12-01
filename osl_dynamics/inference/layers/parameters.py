@@ -449,11 +449,16 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
         )
         self.built = True
 
-    def value(self) -> tf.Tensor:
-        """Covariance matrices. Shape is (n_matrices, n_lags, n_lags)."""
-        frequency = tf.clip_by_value(
+    def oscillator_frequencies(self) -> tf.Tensor:
+        """Frequencies in Hz, clipped to between 1 Hz and the Nyquist
+        frequency. Shape is (n_matrices, 1)."""
+        return tf.clip_by_value(
             self.frequencies.value(), 1, self.sampling_frequency / 2
         )
+
+    def value(self) -> tf.Tensor:
+        """Covariance matrices. Shape is (n_matrices, n_lags, n_lags)."""
+        frequency = self.oscillator_frequencies()
         amplitude = self.amplitudes.value()
         variance = tf.nn.softplus(self.variances.value())
         oscillator = (

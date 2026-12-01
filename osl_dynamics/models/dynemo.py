@@ -95,7 +95,7 @@ class KerasModel(VariationalKerasModelBase):
             learn=config.learn_alpha_temperature,
             name="alpha_temperature",
         )
-        self.obs_model = self.make_obs_model(config)
+        self.obs_model = self.make_obs_model()
         self.model_rnn = RNNLayer(
             **config.rnn_kwargs("model"),
             outputs=normal,
@@ -103,8 +103,9 @@ class KerasModel(VariationalKerasModelBase):
             name="model_rnn",
         )
 
-    def make_obs_model(self, config: Config) -> MixtureMVNLayer:
+    def make_obs_model(self) -> MixtureMVNLayer:
         """Observation model."""
+        config = self.config
         return MixtureMVNLayer(config.n_modes, **config.mvn_kwargs(), name="obs_model")
 
     def call(self, inputs: dict, training: bool = False) -> dict:
@@ -123,7 +124,7 @@ class KerasModel(VariationalKerasModelBase):
         alpha = tf.nn.softmax(theta / self.alpha_temperature.value(), axis=-1)
 
         # Log-likelihood
-        ll, obs_kl = self.mixture_log_likelihood(inputs, alpha, training)
+        ll, obs_kl = self._log_likelihood_and_kl(inputs, alpha, training)
         ll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
 
         # Prior of theta
@@ -139,15 +140,16 @@ class KerasModel(VariationalKerasModelBase):
 
         return {
             "ll_loss": ll_loss,
-            "kl_loss": self.anneal(tf.add_n([kl_loss] + obs_kl), training),
+            "kl_loss": self.anneal(kl_loss + obs_kl, training),
             "theta": theta,
             "alpha": alpha,
         }
 
-    def mixture_log_likelihood(
+    def _log_likelihood_and_kl(
         self, inputs: dict, alpha: tf.Tensor, training: bool
-    ) -> Tuple[tf.Tensor, list]:
-        """Log-likelihood of each time point.
+    ) -> Tuple[tf.Tensor, tf.Tensor]:
+        """Log-likelihood of each time point and the KL loss of the
+        observation model.
 
         Parameters
         ----------
@@ -162,10 +164,10 @@ class KerasModel(VariationalKerasModelBase):
         -------
         ll : tf.Tensor
             Shape is (batch_size, sequence_length).
-        kl : list of tf.Tensor
-            KL losses from the observation model (none for DyNeMo).
+        kl : tf.Tensor
+            KL loss of the observation model (zero for DyNeMo).
         """
-        return self.obs_model.log_likelihood(inputs["data"], alpha), []
+        return self.obs_model.log_likelihood(inputs["data"], alpha), tf.constant(0.0)
 
 
 class Model(MVNMixin, VariationalModelBase):
@@ -312,6 +314,7 @@ class Model(MVNMixin, VariationalModelBase):
             desc="Dual estimation",
             epochs=n_epochs,
             learning_rate=learning_rate,
+            kl_annealing=False,
         )
         means, covariances = zip(*results)
         return np.array(means), np.array(covariances)

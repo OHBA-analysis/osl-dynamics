@@ -4,8 +4,9 @@ See the :doc:`documentation </user_guide/models/hive>` for a description of this
 """
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple, Union
 
+import numpy as np
 import tensorflow as tf
 
 from osl_dynamics.inference import ops
@@ -80,50 +81,32 @@ class KerasModel(MarkovKerasModelBase):
             config.n_states, **config.session_mvn_kwargs(), name="obs_model"
         )
 
-    def log_likelihood(self, inputs: dict, training: bool = False) -> tf.Tensor:
-        """Log-likelihood of each state.
-
-        Session-specific parameters are used if the inputs have a
-        :code:`session_id`, otherwise the group parameters are used.
+    def log_likelihood(self, inputs: dict) -> tf.Tensor:
+        """Log-likelihood of each state with the session-specific parameters.
 
         Parameters
         ----------
         inputs : dict
-            Batch with :code:`data` and optionally :code:`session_id`.
-        training : bool, optional
-            Training mode.
+            Batch with :code:`data` and :code:`session_id`.
 
         Returns
         -------
         log_likelihood : tf.Tensor
             Shape is (batch_size, sequence_length, n_states).
         """
-        if "session_id" not in inputs:
-            return ops.mvn_log_prob_per_state(
-                inputs["data"],
-                self.obs_model.means.value(),
-                self.obs_model.covariances.value(),
-            )
-        ll, _ = self._log_likelihood_and_kl(inputs, training)
-        return ll
+        return self._log_likelihood_and_kl(inputs, training=False)[0]
 
     def _log_likelihood_and_kl(
         self, inputs: dict, training: bool
-    ) -> Tuple[tf.Tensor, list]:
-        means, covariances, kl = self.obs_model.session_parameters(training=training)
-        session_id = tf.cast(inputs["session_id"][:, 0], tf.int32)
-        ll = ops.mvn_log_prob_per_state(
-            inputs["data"],
-            tf.gather(means, session_id),
-            tf.gather(covariances, session_id),
-        )
-        return ll, kl
+    ) -> Tuple[tf.Tensor, tf.Tensor]:
+        """Log-likelihood of each state and the KL loss of the deviations."""
+        means, covariances, kl = self.obs_model.batch_parameters(inputs, training)
+        return ops.mvn_log_prob_per_state(inputs["data"], means, covariances), kl
 
     def call(self, inputs: dict, training: bool = False) -> dict:
         ll, kl = self._log_likelihood_and_kl(inputs, training)
         outputs = self.markov_outputs(ll)
-        kl_loss = tf.add_n(kl) if kl else tf.constant(0.0)
-        outputs["kl_loss"] = self.anneal(kl_loss, training)
+        outputs["kl_loss"] = self.anneal(kl, training)
         return outputs
 
 
@@ -138,6 +121,26 @@ class Model(SessionMVNMixin, MarkovModelBase):
     config_type = Config
     keras_model_type = KerasModel
 
+    def get_log_likelihood(self, x: Union[np.ndarray, tf.Tensor]) -> np.ndarray:
+        """Log-likelihood of each state with the group parameters.
+
+        Parameters
+        ----------
+        x : np.ndarray
+            Data. Shape is (batch_size, sequence_length, n_channels).
+
+        Returns
+        -------
+        log_likelihood : np.ndarray
+            Shape is (batch_size, sequence_length, n_states).
+        """
+        obs_model = self.keras_model.obs_model
+        return ops.mvn_log_prob_per_state(
+            tf.convert_to_tensor(x, dtype=tf.float32),
+            obs_model.means.value(),
+            obs_model.covariances.value(),
+        ).numpy()
+
     def _schedules(
         self,
         learning_rate: Optional[float],
@@ -151,7 +154,7 @@ class Model(SessionMVNMixin, MarkovModelBase):
         config.
         """
         values = super()._schedules(learning_rate, learning_rate_decay)
-        values["kl_factor"], _ = self._kl_factor_schedule(
-            kl_annealing, n_kl_annealing_epochs
+        values["kl_factor"] = self._kl_factor_schedule(
+            self._n_kl_annealing_epochs(kl_annealing, n_kl_annealing_epochs)
         )
         return values

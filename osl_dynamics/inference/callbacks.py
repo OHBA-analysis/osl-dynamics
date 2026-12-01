@@ -3,7 +3,7 @@
 import logging
 import os
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import tensorflow as tf
@@ -99,7 +99,7 @@ class ScheduleCallback(callbacks.Callback):
         each epoch, the variable is set to :code:`function(epoch)`.
     """
 
-    def __init__(self, schedules: Dict[str, Tuple[tf.Variable, callable]]) -> None:
+    def __init__(self, schedules: Dict[str, Tuple[tf.Variable, Callable]]) -> None:
         super().__init__()
         self.schedules = schedules
 
@@ -125,7 +125,6 @@ class SaveBestCallback(callbacks.ModelCheckpoint):
     """
 
     def __init__(self, save_best_after: int, *args, **kwargs) -> None:
-        # Set up necessary properties
         kwargs.update(
             dict(
                 save_weights_only=True,
@@ -135,8 +134,6 @@ class SaveBestCallback(callbacks.ModelCheckpoint):
             )
         )
         super().__init__(*args, **kwargs)
-
-        # Custom attribute to store the epoch threshold
         self.save_best_after = save_best_after
         self._activated = False
 
@@ -155,9 +152,6 @@ class SaveBestCallback(callbacks.ModelCheckpoint):
             return
 
         if not self._activated:
-            # Reset the best value when activating the callback
-            #
-            # Note, we always monitor the loss in "min" mode
             self.best = np.inf
             self._activated = True
             _logger.info(f"Epoch {epoch + 1}: SaveBestCallback activated")
@@ -173,8 +167,7 @@ class SaveBestCallback(callbacks.ModelCheckpoint):
             Results for this training epoch, and for the validation epoch if
             validation is performed.
         """
-        # Only load the weights if we saved a model during this training.
-        # Otherwise, the file might not exist or could be from another run
+        # Load the best weights if a model was saved during this training
         if self._activated and np.isfinite(self.best):
             self.model.load_weights(self.filepath)
         else:
@@ -435,15 +428,11 @@ class TensorBoardCallback(callbacks.TensorBoard):
         step_offset: int = 0,
         **kwargs,
     ) -> None:
-        # Create log directory if it does not exist
         self._log_dir = log_dir
         self._make_log_dir()
-
-        # Get arguments
-        self.log_initial = log_initial  # enable or disable initial weight logging
-        self.initial_weights_logged = False  # log status
-        self.step_offset = step_offset  # offset to add to the epoch number
-
+        self.log_initial = log_initial
+        self.initial_weights_logged = False
+        self.step_offset = step_offset
         super().__init__(log_dir=self._log_dir, **kwargs)
 
     def _make_log_dir(self) -> None:
@@ -452,21 +441,17 @@ class TensorBoardCallback(callbacks.TensorBoard):
         os.makedirs(self._log_dir, exist_ok=True)
 
     def on_train_begin(self, logs: Optional[Dict] = None) -> None:
-        # Call the parent method first
         super().on_train_begin(logs)
 
         # Log the initial weights once
         if self.log_initial and not self.initial_weights_logged:
-            # Create a subdirectory for the initial weights
             init_log_dir = os.path.join(self._log_dir, "initial_weights")
             os.makedirs(init_log_dir, exist_ok=True)
             writer = tf.summary.create_file_writer(init_log_dir)
-
-            # Log the initial weights
             with writer.as_default():
                 for weight in self.model.weights:
-                    tf.summary.histogram(weight.name, weight, step=0)
-                writer.flush()  # ensure all buffered data are written to disk
+                    tf.summary.histogram(weight.path, weight, step=0)
+                writer.flush()
 
             self.initial_weights_logged = True
             _logger.info(
@@ -653,7 +638,7 @@ class SummaryStatsCallback(callbacks.Callback):
     ) -> None:
         super().__init__()
         self.prediction_dataset = prediction_dataset
-        self.outer_model = model  # to access the outer model
+        self.outer_model = model
         self.sampling_frequency = sampling_frequency
         self.alphas = []
         self.summary_stats = []
@@ -669,8 +654,6 @@ class SummaryStatsCallback(callbacks.Callback):
             Results for this training epoch, and for the validation epoch if
             validation is performed.
         """
-
-        # Get inferred alphas
         if hasattr(self.outer_model, "get_gamma"):
             alphas = self.outer_model.get_gamma(self.prediction_dataset, verbose=0)
         else:
@@ -679,10 +662,7 @@ class SummaryStatsCallback(callbacks.Callback):
             alphas = alphas[0]
         self.alphas.append(alphas)
 
-        # Get state time courses
         stc = modes.argmax_time_courses(alphas)
-
-        # Get summary statistics
         fo = modes.fractional_occupancies(stc)
         lt = modes.mean_lifetimes(stc, sampling_frequency=self.sampling_frequency)
         intv = modes.mean_intervals(stc, sampling_frequency=self.sampling_frequency)

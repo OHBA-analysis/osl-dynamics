@@ -16,9 +16,7 @@ from osl_dynamics.utils.progress import progress
 class VariationalKerasModelBase(KerasModelBase):
     """Keras model trained with amortized variational inference.
 
-    Subclasses create an observation model, :code:`obs_model`, with a
-    :code:`regularization()` method, and return :code:`ll_loss` and
-    :code:`kl_loss` from :code:`call`.
+    Subclasses return :code:`ll_loss` and :code:`kl_loss` from :code:`call`.
 
     Parameters
     ----------
@@ -27,9 +25,6 @@ class VariationalKerasModelBase(KerasModelBase):
     """
 
     loss_names = ("ll_loss", "kl_loss")
-
-    def regularization(self) -> tf.Tensor:
-        return self.obs_model.regularization()
 
 
 class VariationalModelBase(ModelBase):
@@ -47,14 +42,14 @@ class VariationalModelBase(ModelBase):
         :code:`kl_annealing` and :code:`n_kl_annealing_epochs` override the
         config. The learning rate decays after the KL annealing.
         """
-        kl_schedule, start = self._kl_factor_schedule(
+        n_annealing_epochs = self._n_kl_annealing_epochs(
             kl_annealing, n_kl_annealing_epochs
         )
         return {
             "learning_rate": self._learning_rate_schedule(
-                learning_rate, learning_rate_decay, start
+                learning_rate, learning_rate_decay, start=n_annealing_epochs
             ),
-            "kl_factor": kl_schedule,
+            "kl_factor": self._kl_factor_schedule(n_annealing_epochs),
         }
 
     def _restore_initialization(self, weights: list, setup: Optional[Callable]) -> None:
@@ -156,7 +151,6 @@ class VariationalModelBase(ModelBase):
         kl_loss : float
             KL divergence loss.
         """
-        self._check_single_gpu()
         dataset = self.make_dataset(dataset, concatenate=True)
         ll_loss = []
         kl_loss = []

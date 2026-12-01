@@ -16,14 +16,18 @@ _logger = logging.getLogger("osl-dynamics")
 
 class MVNMixin:
     """Methods for models whose Keras model has an :code:`MVNLayer` called
-    :code:`obs_model`."""
+    :code:`obs_model`.
+
+    Must be listed before the model base class, e.g.
+    :code:`class Model(MVNMixin, MarkovModelBase)`.
+    """
 
     # Does set_regularizers set a prior on the covariances?
     _covariances_prior = True
 
     # Can the initialization set the means and covariances from the samples
     # assigned to each state?
-    _supports_feature_initialization = True
+    _supports_random_state_time_course_initialization = True
 
     def get_means(self) -> np.ndarray:
         """Means. Shape is (n_states, n_channels)."""
@@ -84,37 +88,28 @@ class MVNMixin:
         """A covariance needs more samples than channels."""
         return 2 * self.config.n_channels
 
-    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
-        """The mean (if means are learned) and the upper triangle of the
-        covariance of each state's samples."""
+    def _estimate_parameters(
+        self, samples: List[np.ndarray]
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Mean and covariance of each state's samples."""
         n_channels = self.config.n_channels
+        means = np.stack([np.mean(x, axis=0) for x in samples])
         covariances = np.stack(
             [
                 np.atleast_2d(np.cov(x, rowvar=False)).reshape(n_channels, n_channels)
                 for x in samples
             ]
         )
-        i, j = np.triu_indices(n_channels)
-        features = covariances[:, i, j]
-        if self.config.learn_means:
-            means = np.stack([np.mean(x, axis=0) for x in samples])
-            features = np.concatenate([means, features], axis=1)
-        return features
+        return means, covariances
 
-    def _set_parameters_from_features(self, features: np.ndarray) -> None:
-        n_channels = self.config.n_channels
+    def _set_estimated_parameters(
+        self, parameters: Tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        means, covariances = parameters
         if self.config.learn_means:
-            means = features[:, :n_channels].astype(np.float32)
-            features = features[:, n_channels:]
-            self.set_means(means, update_initializer=True)
+            self.set_means(means)
         if self.config.learn_covariances:
-            i, j = np.triu_indices(n_channels)
-            covariances = np.zeros(
-                (features.shape[0], n_channels, n_channels), dtype=np.float32
-            )
-            covariances[:, i, j] = features
-            covariances[:, j, i] = features
-            self.set_covariances(covariances, update_initializer=True)
+            self.set_covariances(covariances)
 
     def set_regularizers(self, training_data: TrainingData) -> None:
         """Set regularizers for the means and covariances from the data.
@@ -221,9 +216,15 @@ class SessionMVNMixin(MVNMixin):
             label name.
         """
         for name, value in embeddings.items():
-            layer = self.keras_model.obs_model.label_embeddings[name].embedding_layer
-            layer.embeddings_initializer = tf.keras.initializers.Constant(
-                np.asarray(value, dtype=np.float32)
+            layer = self.keras_model.obs_model.label_embeddings[name]
+            value = np.asarray(value, dtype=np.float32)
+            if value.shape != tuple(layer.embeddings.shape):
+                raise ValueError(
+                    f"The embeddings of {name} must have shape "
+                    f"{tuple(layer.embeddings.shape)}, got {value.shape}."
+                )
+            layer.embedding_layer.embeddings_initializer = (
+                tf.keras.initializers.Constant(layer.inverse_project(value))
             )
         self.reset()
 
@@ -289,8 +290,4 @@ class SessionMVNMixin(MVNMixin):
         self.reset()
 
     def _set_static_loss_scale(self, scale: float) -> None:
-        obs_model = self.keras_model.obs_model
-        obs_model.kl_scale = scale
-        for deviation in [obs_model.means_deviation, obs_model.covariances_deviation]:
-            if deviation is not None:
-                deviation.decoder.regularizer_scale = scale
+        self.keras_model.obs_model.set_static_loss_scale(scale)

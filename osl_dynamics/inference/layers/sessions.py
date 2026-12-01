@@ -52,6 +52,14 @@ class EmbeddingLayer(layers.Layer):
         norm_sq = tf.reduce_sum(tf.square(x), axis=-1, keepdims=True)
         return tf.concat([2 * x, norm_sq - 1], axis=-1) / (norm_sq + 1)
 
+    def inverse_project(self, embeddings: np.ndarray) -> np.ndarray:
+        """Values of the embedding layer that give the embeddings."""
+        if not self.unit_norm:
+            return embeddings
+        if not np.allclose(np.linalg.norm(embeddings, axis=-1), 1, atol=1e-4):
+            raise ValueError("The embeddings must have unit norm.")
+        return embeddings[..., :-1] / (1 - embeddings[..., -1:])
+
     def call(self, inputs: tf.Tensor) -> tf.Tensor:
         return self._project(self.embedding_layer(inputs))
 
@@ -131,10 +139,10 @@ class SessionDeviationLayer(layers.Layer):
             ) + initializers.TruncatedNormal(mean=0.0, stddev=0.1)(shape)
 
         self.magnitude_concentration = ParameterLayer(
-            shape, initializer(1e-2), name="magnitude_concentration"
+            shape, initializer(1e-2), name=f"{self.name}_magnitude_concentration"
         )
         self.magnitude_rate = ParameterLayer(
-            shape, initializer(5.0), name="magnitude_rate"
+            shape, initializer(5.0), name=f"{self.name}_magnitude_rate"
         )
         self.prior_rate = layers.Dense(1, activation="softplus", name="prior_rate")
 
@@ -265,7 +273,10 @@ class SessionMVNLayer(layers.Layer):
         self.session_labels = session_labels
         self.epsilon = covariances_epsilon
         self.bijector = tfb.Chain([tfb.CholeskyOuterProduct(), tfb.FillScaleTriL()])
-        self.kl_scale = None
+        self.static_loss_scale = self.add_weight(
+            name="static_loss_scale", shape=(), initializer="zeros", trainable=False
+        )
+        self.static_loss_scale_set = False
 
         self.means = VectorsLayer(
             n_states,
@@ -330,9 +341,16 @@ class SessionMVNLayer(layers.Layer):
             embeddings += self.label_embeddings[label.name](values)
         return embeddings
 
+    def set_static_loss_scale(self, scale: float) -> None:
+        """Set the scale of the losses that occur once for a dataset: the KL
+        divergence of the deviation magnitudes and the regularization of the
+        deviation decoders. The scale is saved with the weights."""
+        self.static_loss_scale.assign(scale)
+        self.static_loss_scale_set = True
+
     def session_parameters(
         self, training: Optional[bool] = None
-    ) -> Tuple[tf.Tensor, tf.Tensor, list]:
+    ) -> Tuple[tf.Tensor, tf.Tensor, tf.Tensor]:
         """Session-specific means and covariances.
 
         Parameters
@@ -346,10 +364,10 @@ class SessionMVNLayer(layers.Layer):
             Shape is (n_sessions, n_states, n_channels).
         covariances : tf.Tensor
             Shape is (n_sessions, n_states, n_channels, n_channels).
-        kl : list of tf.Tensor
+        kl : tf.Tensor
             KL divergence of the deviation magnitudes of the means and
             covariances (if they are learned), multiplied by
-            :code:`kl_scale`.
+            :code:`static_loss_scale`.
         """
         embeddings = self.session_embeddings()
         n_sessions = tf.shape(embeddings)[0]
@@ -385,18 +403,51 @@ class SessionMVNLayer(layers.Layer):
             self.epsilon,
             diag=True,
         )
-        if training and kl and self.kl_scale is None:
+        if training and kl and not self.static_loss_scale_set:
             raise ValueError(
                 "The scale of the KL loss is not set. Please run "
                 "model.set_regularizers()."
             )
-        kl = [k * (self.kl_scale or 0.0) for k in kl]
+        if kl:
+            kl = tf.add_n([self.static_loss_scale * k for k in kl])
+        else:
+            kl = tf.constant(0.0)
         return means, covariances, kl
+
+    def batch_parameters(
+        self, inputs: dict, training: Optional[bool] = None
+    ) -> Tuple[tf.Tensor, tf.Tensor, tf.Tensor]:
+        """Means and covariances of the session of each sequence in a batch.
+
+        Parameters
+        ----------
+        inputs : dict
+            Batch with :code:`session_id`, the session of each time point.
+            Shape is (batch_size, sequence_length).
+        training : bool, optional
+            Training mode (for dropout).
+
+        Returns
+        -------
+        means : tf.Tensor
+            Shape is (batch_size, n_states, n_channels).
+        covariances : tf.Tensor
+            Shape is (batch_size, n_states, n_channels, n_channels).
+        kl : tf.Tensor
+            KL divergence returned by :code:`session_parameters`.
+        """
+        if "session_id" not in inputs:
+            raise ValueError(
+                "The data must have a session_id label, see " "Data.add_session_labels."
+            )
+        means, covariances, kl = self.session_parameters(training=training)
+        session_id = tf.cast(inputs["session_id"][:, 0], tf.int32)
+        return tf.gather(means, session_id), tf.gather(covariances, session_id), kl
 
     def regularization(self) -> tf.Tensor:
         """Regularization of the group parameters and the deviation decoders."""
         reg = self.means.regularization() + self.covariances.regularization()
         for deviation in [self.means_deviation, self.covariances_deviation]:
             if deviation is not None:
-                reg += deviation.regularization()
+                reg += self.static_loss_scale * deviation.regularization()
         return reg

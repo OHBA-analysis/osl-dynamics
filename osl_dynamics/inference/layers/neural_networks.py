@@ -139,7 +139,6 @@ class MultiLayerPerceptronLayer(layers.Layer):
         }
         self.regularizer = tf.keras.regularizers.get(regularizer)
         self.regularizer_factor = regularizer_factor
-        self.regularizer_scale = 1.0
         self.dense_layers = []
         self.mlp_layers = []
         for _ in range(n_layers):
@@ -164,4 +163,4 @@ class MultiLayerPerceptronLayer(layers.Layer):
         for layer in self.dense_layers:
             reg += self.regularizer(layer.kernel)
             reg += self.regularizer(layer.bias)
-        return reg * (self.regularizer_factor * self.regularizer_scale)
+        return reg * self.regularizer_factor

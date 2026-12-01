@@ -148,6 +148,7 @@ autoapi_template_dir = "_templates"
 autoapi_own_page_level = "function"
 autoapi_options = [
     "members",
+    "inherited-members",
     "undoc-members",
     "show-inheritance",
     "show-module-summary",

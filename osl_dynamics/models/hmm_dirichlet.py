@@ -33,10 +33,6 @@ from osl_dynamics.models.base.markov import (
 class Config(ConfigBase, MarkovConfig):
     """Settings for HMM-Dirichlet.
 
-    The log-likelihood of a window is the mean (not the sum) of the
-    log-densities of its samples, so the free energy and evidence are those of
-    this tempered model.
-
     Parameters
     ----------
     model_name : str, optional
@@ -99,6 +95,10 @@ class Config(ConfigBase, MarkovConfig):
 class KerasModel(MarkovKerasModelBase):
     """Keras model for HMM-Dirichlet.
 
+    The observation model, :code:`obs_model`, gives the Dirichlet
+    log-likelihood of each state for each window. The rest of the model is
+    in :class:`~osl_dynamics.models.base.markov.MarkovKerasModelBase`.
+
     Parameters
     ----------
     config : osl_dynamics.models.hmm_dirichlet.Config
@@ -131,12 +131,7 @@ class Model(MarkovModelBase):
 
     config_type = Config
     keras_model_type = KerasModel
-    _supports_feature_initialization = True
-
-    @property
-    def raw_sequence_length(self) -> int:
-        """Number of samples in each sequence."""
-        return self.keras_model.input_sequence_length
+    _supports_random_state_time_course_initialization = True
 
     def get_concentration(self) -> np.ndarray:
         """Concentrations. Shape is (n_states, n_channels)."""
@@ -186,41 +181,32 @@ class Model(MarkovModelBase):
             + int(c.learn_initial_state_probs) * (c.n_states - 1)
         )
 
-    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
-        """Per-channel mean, mean square and mean log of the composition of
-        each state's samples."""
+    def _estimate_parameters(self, samples: List[np.ndarray]) -> np.ndarray:
+        """Maximum likelihood concentrations of each state's samples."""
         c = self.config
-        features = []
-        for x in samples:
+        concentration = np.empty((c.n_states, c.n_channels))
+        for k, x in enumerate(samples):
             x = np.asarray(x, dtype=float).reshape(-1, c.n_channels)
             if not np.isfinite(x).all() or np.any(x < 0) or np.any(x.sum(-1) <= 0):
                 raise ValueError("Invalid compositional data.")
             x = np.clip(x, 1e-9, 1)
             x /= x.sum(-1, keepdims=True)
-            features.append(
-                np.concatenate([x.mean(0), (x**2).mean(0), np.log(x).mean(0)])
-            )
-        return np.stack(features)
+            mean = x.mean(0)
+            var = np.maximum((x**2).mean(0) - mean**2, 1e-10)
+            log_mean = np.log(x).mean(0)
 
-    def _set_parameters_from_features(self, features: np.ndarray) -> None:
-        """Maximum likelihood concentrations from the mean, variance and
-        mean log of each state."""
-        c = self.config
-        mean, square, log_mean = np.split(features, 3, axis=1)
-        var = np.maximum(square - mean**2, 1e-10)
-        concentration = np.empty_like(mean)
-        for k in range(c.n_states):
-            precision = max(np.mean(mean[k] * (1 - mean[k]) / var[k] - 1), 1e-2)
-            start = np.maximum(mean[k] * precision, 1e-3)
+            # Start from the method of moments estimate
+            precision = max(np.mean(mean * (1 - mean) / var - 1), 1e-2)
+            start = np.maximum(mean * precision, 1e-3)
 
             def objective(log_c):
                 value = np.exp(log_c)
                 ll = (
                     gammaln(value.sum())
                     - gammaln(value).sum()
-                    + ((value - 1) * log_mean[k]).sum()
+                    + ((value - 1) * log_mean).sum()
                 )
-                gradient = (digamma(value.sum()) - digamma(value) + log_mean[k]) * value
+                gradient = (digamma(value.sum()) - digamma(value) + log_mean) * value
                 return -ll, -gradient
 
             fit = minimize(
@@ -236,5 +222,8 @@ class Model(MarkovModelBase):
                     f"Dirichlet initialization failed for state {k}: {fit.message}"
                 )
             concentration[k] = np.exp(fit.x)
-        if c.learn_concentration:
-            self.set_concentration(concentration)
+        return concentration
+
+    def _set_estimated_parameters(self, parameters: np.ndarray) -> None:
+        if self.config.learn_concentration:
+            self.set_concentration(parameters)

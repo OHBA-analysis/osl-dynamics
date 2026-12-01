@@ -21,8 +21,14 @@ from osl_dynamics.utils.progress import progress
 class MarkovKerasModelBase(KerasModelBase):
     """Keras model with a hidden Markov chain.
 
-    Subclasses create an observation model, :code:`obs_model`, with
-    :code:`log_likelihood(x)` and :code:`regularization()` methods.
+    The posterior of the states (:code:`gamma` and :code:`xi`) is calculated
+    from the log-likelihood of each state with the Baum-Welch algorithm. The
+    loss is the negative expected log-likelihood, whose gradient updates the
+    observation model. The transition probabilities are updated with an
+    exponential moving average after each training step.
+
+    Subclasses create an observation model, :code:`obs_model`, with a
+    :code:`log_likelihood(x)` method.
 
     Parameters
     ----------
@@ -86,9 +92,6 @@ class MarkovKerasModelBase(KerasModelBase):
 
     def call(self, inputs: dict, training: bool = False) -> dict:
         return self.markov_outputs(self.log_likelihood(inputs))
-
-    def regularization(self) -> tf.Tensor:
-        return self.obs_model.regularization()
 
     def update_non_trainable_weights(self, outputs: dict, finite: tf.Tensor) -> None:
         if self.markov_chain.trainable:
@@ -169,7 +172,6 @@ class MarkovModelBase(ModelBase):
         log_likelihood : np.ndarray
             Shape is (batch_size, sequence_length, n_states).
         """
-        self._check_single_gpu()
         inputs = {"data": tf.convert_to_tensor(x, dtype=tf.float32)}
         return self.keras_model.log_likelihood(inputs).numpy()
 
@@ -191,7 +193,6 @@ class MarkovModelBase(ModelBase):
             One-hot state time course with shape (n_sessions, n_samples,
             n_states) or (n_samples, n_states).
         """
-        self._check_single_gpu()
         n_states = self.config.n_states
         viterbi_path = []
         for dataset_ in progress(
@@ -275,7 +276,6 @@ class MarkovModelBase(ModelBase):
             Free energy, or free energy of each session if
             :code:`concatenate=False` (shape (n_sessions,)).
         """
-        self._check_single_gpu()
         chain = self.keras_model.markov_chain
         keys = self.keras_model.loss_names + ("gamma", "xi")
         scale = (
@@ -322,7 +322,6 @@ class MarkovModelBase(ModelBase):
             Log-evidence. Divided by the sequence length if
             :code:`config.loss_reduction='mean'`.
         """
-        self._check_single_gpu()
         dataset = self.make_dataset(dataset, concatenate=True)
         scores = []
         for batch in progress(dataset, desc="Calculating evidence"):

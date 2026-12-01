@@ -46,6 +46,21 @@ class Config(dynemo.Config):
     sampling_frequency: float = None
     frequency_range: list = None
 
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.sampling_frequency is None or self.frequency_range is None:
+            raise ValueError("sampling_frequency and frequency_range must be passed.")
+        if (
+            self.initial_covariances is not None
+            or self.covariances_regularizer is not None
+            or self.diagonal_covariances
+        ):
+            raise ValueError(
+                "initial_covariances, covariances_regularizer and "
+                "diagonal_covariances can't be used with SC-DyNeMo. The "
+                "covariances are calculated from the oscillator parameters."
+            )
+
 
 class KerasModel(dynemo.KerasModel):
     """Keras model for SC-DyNeMo.
@@ -55,7 +70,8 @@ class KerasModel(dynemo.KerasModel):
     config : osl_dynamics.models.scdynemo.Config
     """
 
-    def make_obs_model(self, config: Config) -> MixtureMVNLayer:
+    def make_obs_model(self) -> MixtureMVNLayer:
+        config = self.config
         covariances = OscillatorCovarianceMatricesLayer(
             config.n_modes,
             config.n_channels,
@@ -90,8 +106,18 @@ class Model(dynemo.Model):
     config_type = Config
     keras_model_type = KerasModel
     _covariances_prior = False
-    _supports_feature_initialization = False
+    _supports_random_state_time_course_initialization = False
     _supports_nfindr_initialization = False
+
+    def set_covariances(
+        self, covariances: np.ndarray, update_initializer: bool = True
+    ) -> None:
+        """Not available: the covariances are calculated from the oscillator
+        parameters."""
+        raise NotImplementedError(
+            "The covariances of SC-DyNeMo are calculated from the oscillator "
+            "parameters and can't be set."
+        )
 
     def get_amplitudes(self) -> np.ndarray:
         """Oscillator amplitudes. Shape is (n_modes, 1)."""
@@ -99,7 +125,7 @@ class Model(dynemo.Model):
 
     def get_frequencies(self) -> np.ndarray:
         """Oscillator frequencies in Hz. Shape is (n_modes, 1)."""
-        return self.keras_model.obs_model.covariances.frequencies.value().numpy()
+        return self.keras_model.obs_model.covariances.oscillator_frequencies().numpy()
 
     def get_variances(self) -> np.ndarray:
         """Variances added to the diagonal. Shape is (n_modes, 1, 1)."""

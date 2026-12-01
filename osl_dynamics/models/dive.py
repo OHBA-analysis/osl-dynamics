@@ -57,18 +57,18 @@ class KerasModel(dynemo.KerasModel):
 
     session_inputs = True
 
-    def make_obs_model(self, config: Config) -> SessionMVNLayer:
+    def make_obs_model(self) -> SessionMVNLayer:
+        config = self.config
         return SessionMVNLayer(
             config.n_modes, **config.session_mvn_kwargs(), name="obs_model"
         )
 
-    def mixture_log_likelihood(
+    def _log_likelihood_and_kl(
         self, inputs: dict, alpha: tf.Tensor, training: bool
-    ) -> Tuple[tf.Tensor, list]:
-        means, covariances, kl = self.obs_model.session_parameters(training=training)
-        session_id = tf.cast(inputs["session_id"][:, 0], tf.int32)
-        m = tf.einsum("btj,bjc->btc", alpha, tf.gather(means, session_id))
-        C = tf.einsum("btj,bjkl->btkl", alpha, tf.gather(covariances, session_id))
+    ) -> Tuple[tf.Tensor, tf.Tensor]:
+        means, covariances, kl = self.obs_model.batch_parameters(inputs, training)
+        m = tf.einsum("btj,bjc->btc", alpha, means)
+        C = tf.einsum("btj,bjkl->btkl", alpha, covariances)
         return ops.mvn_log_prob(inputs["data"], m, C), kl
 
 

@@ -4,7 +4,7 @@ See the :doc:`documentation </user_guide/models/dyneste>` for a description of t
 """
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Literal, Optional, Tuple
+from typing import Callable, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 import tensorflow as tf
@@ -104,14 +104,14 @@ class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
             if self.gumbel_annealing_slope <= 0:
                 raise ValueError("gumbel_annealing_slope must be positive.")
 
-        if self.n_gumbel_annealing_epochs is None:
-            raise ValueError(
-                "If we are performing Gumbel-Softmax annealing, "
-                "n_gumbel_annealing_epochs must be passed."
-            )
-
-        if self.n_gumbel_annealing_epochs < 1:
-            raise ValueError("n_gumbel_annealing_epochs must be greater than zero.")
+        if self.gumbel_annealing_curve == "linear":
+            if self.n_gumbel_annealing_epochs is None:
+                raise ValueError(
+                    "n_gumbel_annealing_epochs must be passed if "
+                    "gumbel_annealing_curve='linear'."
+                )
+            if self.n_gumbel_annealing_epochs < 1:
+                raise ValueError("n_gumbel_annealing_epochs must be greater than zero.")
 
 
 class KerasModel(VariationalKerasModelBase):
@@ -151,6 +151,10 @@ class KerasModel(VariationalKerasModelBase):
             ),
             trainable=False,
         )
+
+    def reset_weights(self, keep: Optional[List[str]] = None) -> None:
+        super().reset_weights(keep)
+        self.gumbel_temperature.assign(self.config.initial_gumbel_temperature)
 
     def call(self, inputs: dict, training: bool = False) -> dict:
         config = self.config
@@ -204,7 +208,7 @@ class Model(MVNMixin, VariationalModelBase):
         """Values to set at the start of each epoch in :code:`fit`.
 
         :code:`gumbel_annealing` overrides the config. Without annealing,
-        the temperature is :code:`config.initial_gumbel_temperature`.
+        the temperature is not changed.
         """
         config = self.config
         values = super()._schedules(
@@ -216,20 +220,17 @@ class Model(MVNMixin, VariationalModelBase):
         if gumbel_annealing is None:
             gumbel_annealing = config.gumbel_annealing
         if gumbel_annealing:
-            temperature = lambda epoch: schedules.gumbel_temperature(
-                epoch,
-                curve=config.gumbel_annealing_curve,
-                initial_temperature=config.initial_gumbel_temperature,
-                final_temperature=config.final_gumbel_temperature,
-                slope=config.gumbel_annealing_slope,
-                n_epochs=config.n_gumbel_annealing_epochs,
+            values["gumbel_temperature"] = (
+                self.keras_model.gumbel_temperature,
+                lambda epoch: schedules.gumbel_temperature(
+                    epoch,
+                    curve=config.gumbel_annealing_curve,
+                    initial_temperature=config.initial_gumbel_temperature,
+                    final_temperature=config.final_gumbel_temperature,
+                    slope=config.gumbel_annealing_slope,
+                    n_epochs=config.n_gumbel_annealing_epochs,
+                ),
             )
-        else:
-            temperature = lambda epoch: config.initial_gumbel_temperature
-        values["gumbel_temperature"] = (
-            self.keras_model.gumbel_temperature,
-            temperature,
-        )
         return values
 
     def sample_alpha(

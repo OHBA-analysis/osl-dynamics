@@ -132,6 +132,11 @@ class ConfigBase:
         ):
             raise ValueError("optimizer_kwargs must be a dictionary.")
 
+        if "learning_rate" in (self.optimizer_kwargs or {}):
+            raise ValueError(
+                "Pass the learning rate with learning_rate, not optimizer_kwargs."
+            )
+
     def validate_dimension_parameters(self) -> None:
         if self.n_modes is None and self.n_states is None:
             raise ValueError("Either n_modes or n_states must be passed.")
@@ -153,6 +158,9 @@ class ConfigBase:
             raise ValueError("sequence_length must be passed.")
         elif self.sequence_length < 1:
             raise ValueError("sequence_length must be one or greater.")
+
+        if isinstance(self, VariationalConfig) and self.sequence_length < 2:
+            raise ValueError("sequence_length must be two or greater.")
 
 
 @dataclass

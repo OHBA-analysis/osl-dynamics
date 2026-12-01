@@ -62,6 +62,10 @@ class Config(ConfigBase, MarkovConfig):
 class KerasModel(MarkovKerasModelBase):
     """Keras model for HMM-Poisson.
 
+    The observation model, :code:`obs_model`, gives the Poisson
+    log-likelihood of each state. The rest of the model is in
+    :class:`~osl_dynamics.models.base.markov.MarkovKerasModelBase`.
+
     Parameters
     ----------
     config : osl_dynamics.models.hmm_poisson.Config
@@ -88,7 +92,7 @@ class Model(MarkovModelBase):
 
     config_type = Config
     keras_model_type = KerasModel
-    _supports_feature_initialization = True
+    _supports_random_state_time_course_initialization = True
 
     def get_log_rates(self) -> np.ndarray:
         """Log-rates. Shape is (n_states, n_channels)."""
@@ -146,11 +150,10 @@ class Model(MarkovModelBase):
         """
         self.set_log_rates(log_rates, update_initializer)
 
-    def _state_features(self, samples: List[np.ndarray]) -> np.ndarray:
+    def _estimate_parameters(self, samples: List[np.ndarray]) -> np.ndarray:
         """Mean counts of each state's samples."""
         return np.stack([np.mean(x, axis=0) for x in samples])
 
-    def _set_parameters_from_features(self, features: np.ndarray) -> None:
+    def _set_estimated_parameters(self, parameters: np.ndarray) -> None:
         if self.config.learn_log_rates:
-            rates = np.maximum(features, 1e-6).astype(np.float32)
-            self.set_rates(rates, update_initializer=True)
+            self.set_rates(np.maximum(parameters, 1e-6).astype(np.float32))

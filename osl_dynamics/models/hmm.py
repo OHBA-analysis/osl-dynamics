@@ -68,6 +68,14 @@ class Config(ConfigBase, MarkovConfig, MVNConfig):
 class KerasModel(MarkovKerasModelBase):
     """Keras model for the HMM.
 
+    The observation model, :code:`obs_model`, gives the log-likelihood of
+    each state. The rest of the model is in
+    :class:`~osl_dynamics.models.base.markov.MarkovKerasModelBase`:
+    :code:`markov_chain` calculates the posterior of the states with the
+    Baum-Welch algorithm, the loss is the negative expected log-likelihood,
+    and the transition probabilities are updated with an exponential moving
+    average after each training step.
+
     Parameters
     ----------
     config : osl_dynamics.models.hmm.Config
@@ -138,10 +146,8 @@ class Model(MVNMixin, MarkovModelBase):
         if isinstance(training_data, list):
             data = []
             for d in training_data:
-                session_data = []
-                for batch in d:
-                    session_data.append(np.concatenate(batch["data"]))
-                data.append(np.concatenate(session_data))
+                batches = [np.concatenate(batch["data"]) for batch in d]
+                data.append(np.concatenate(batches))
         else:
             data = training_data.time_series(prepared=True, concatenate=concatenate)
 

@@ -1,5 +1,6 @@
 """Base classes for models."""
 
+import inspect
 import logging
 import os
 import pickle
@@ -88,9 +89,10 @@ def _reset_layer(layer: tf.keras.layers.Layer) -> None:
 class KerasModelBase(tf.keras.Model):
     """Keras model with the training step shared by all models.
 
-    Subclasses create their layers in :code:`__init__` and define
-    :code:`call`, which returns a dict containing the loss terms named in
-    :code:`loss_names` and any other outputs.
+    Subclasses create their layers in :code:`__init__`, including an
+    observation model, :code:`obs_model`, with a :code:`regularization()`
+    method. They define :code:`call`, which returns a dict containing the
+    loss terms named in :code:`loss_names` and any other outputs.
 
     Parameters
     ----------
@@ -98,7 +100,10 @@ class KerasModelBase(tf.keras.Model):
         Settings for the model.
     """
 
+    # Outputs of call that are added to give the loss
     loss_names = ("ll_loss",)
+
+    # Value of jit_compile the Keras model is compiled with
     jit_compile_setting = "auto"
 
     # Do the inputs contain a session_id?
@@ -150,7 +155,7 @@ class KerasModelBase(tf.keras.Model):
 
     def regularization(self) -> tf.Tensor:
         """Regularization added to the loss during training."""
-        return tf.constant(0.0)
+        return self.obs_model.regularization()
 
     def anneal(self, kl_loss: tf.Tensor, training: bool) -> tf.Tensor:
         """KL loss multiplied by the KL annealing factor during training."""
@@ -300,22 +305,19 @@ def _edge_effects_step_size(sequence_length: int) -> int:
     return sequence_length // 2
 
 
-def _remove_edge_effects(x: np.ndarray, step_size: int) -> List[np.ndarray]:
+def _remove_edge_effects(x: np.ndarray) -> List[np.ndarray]:
     """Trim predictions made on sequences with 50% overlap.
 
-    Each sequence is cut down to its central :code:`step_size` samples, so
-    the pieces tile the time axis with no gaps or duplicates. The first and
-    last sequence keep their outer edge. The output is truncated to the
-    number of samples covered by non-overlapping sequences, so it lines up
-    with :code:`Data.trim_time_series(sequence_length=...)`.
+    Each sequence is cut down to its central half, so the pieces tile the
+    time axis with no gaps or duplicates. The first and last sequence keep
+    their outer edge. The output is truncated to the number of samples
+    covered by non-overlapping sequences, so it lines up with
+    :code:`Data.trim_time_series(sequence_length=...)`.
 
     Parameters
     ----------
     x : np.ndarray
         Predictions with shape (n_sequences, sequence_length, ...).
-    step_size : int
-        Number of samples between the start of consecutive sequences,
-        :code:`sequence_length // 2`.
 
     Returns
     -------
@@ -323,8 +325,7 @@ def _remove_edge_effects(x: np.ndarray, step_size: int) -> List[np.ndarray]:
         Trimmed predictions for each sequence, to be concatenated.
     """
     n_sequences, sequence_length = x.shape[:2]
-    if 2 * step_size != sequence_length:
-        raise ValueError("Sequences must have 50% overlap.")
+    step_size = _edge_effects_step_size(sequence_length)
     trim_start = (sequence_length - step_size) // 2
     trim_end = sequence_length - step_size - trim_start
     if n_sequences == 1:
@@ -381,7 +382,7 @@ class ModelBase(InitializationMixin):
 
     def _make_optimizer(self) -> tf.keras.optimizers.Optimizer:
         options = dict(self.config.optimizer_kwargs or {})
-        options.setdefault("learning_rate", self.config.learning_rate)
+        options["learning_rate"] = self.config.learning_rate
         if self.config.gradient_clip is not None:
             options.setdefault("clipnorm", self.config.gradient_clip)
         return tf.keras.optimizers.get(
@@ -392,14 +393,6 @@ class ModelBase(InitializationMixin):
     def is_multi_gpu(self) -> bool:
         """Is the model trained with multiple GPUs?"""
         return isinstance(self.strategy, tf.distribute.MirroredStrategy)
-
-    def _check_single_gpu(self) -> None:
-        if self.is_multi_gpu:
-            raise ValueError(
-                "This method is not supported with multiple GPUs. "
-                "Please load the model with "
-                "osl_dynamics.models.load(..., single_gpu=True)."
-            )
 
     def _retrace(self) -> None:
         """Rebuild the training step and the inference functions when they
@@ -440,19 +433,32 @@ class ModelBase(InitializationMixin):
             lambda epoch: schedules.learning_rate(epoch, initial, decay, start),
         )
 
-    def _kl_factor_schedule(
+    def _n_kl_annealing_epochs(
         self, kl_annealing: Optional[bool], n_kl_annealing_epochs: Optional[int]
-    ) -> Tuple[Tuple[tf.Variable, Callable], int]:
-        """Schedule for the KL annealing factor and the number of annealing
-        epochs (0 without annealing). The arguments default to the config."""
+    ) -> int:
+        """Number of KL annealing epochs (0 without annealing). The arguments
+        default to the config."""
         config = self.config
         if kl_annealing is None:
             kl_annealing = config.kl_annealing
         if not kl_annealing:
-            return (self.keras_model.kl_factor, lambda epoch: 1.0), 0
+            return 0
         n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
+        if n_epochs is None or config.kl_annealing_curve is None:
+            raise ValueError(
+                "kl_annealing_curve and n_kl_annealing_epochs must be passed "
+                "to use KL annealing."
+            )
+        return n_epochs
+
+    def _kl_factor_schedule(self, n_epochs: int) -> Tuple[tf.Variable, Callable]:
+        """Schedule for the KL annealing factor, which increases to 1 over
+        :code:`n_epochs` (it is 1 if :code:`n_epochs=0`)."""
+        config = self.config
 
         def factor(epoch):
+            if n_epochs == 0:
+                return 1.0
             return schedules.kl_annealing_factor(
                 epoch,
                 config.kl_annealing_curve,
@@ -460,7 +466,19 @@ class ModelBase(InitializationMixin):
                 n_epochs,
             )
 
-        return (self.keras_model.kl_factor, factor), n_epochs
+        return self.keras_model.kl_factor, factor
+
+    def _check_fit_kwargs(self, kwargs: dict) -> None:
+        """Raise an error for keyword arguments that :code:`fit` does not take."""
+        options = set(inspect.signature(self.fit).parameters)
+        options |= set(inspect.signature(self._schedules).parameters)
+        options -= {"schedule_kwargs"}
+        unexpected = sorted(set(kwargs) - options)
+        if unexpected:
+            raise TypeError(
+                f"fit got unexpected keyword arguments: {unexpected}. "
+                f"Options are: {sorted(options)}."
+            )
 
     def fit(
         self,
@@ -508,14 +526,17 @@ class ModelBase(InitializationMixin):
             :code:`tmp`. Load with
             :code:`osl_dynamics.models.load(checkpoint_dir, from_checkpoint=True)`.
         **schedule_kwargs : keyword arguments, optional
-            Model-specific settings for values that change during training,
-            e.g. :code:`kl_annealing`.
+            Settings that override the config for this call:
+            :code:`kl_annealing` (bool) and :code:`n_kl_annealing_epochs`
+            (int) for models with KL annealing, and :code:`gumbel_annealing`
+            (bool) for DyNeStE.
 
         Returns
         -------
         history : dict
             Training history.
         """
+        self._check_fit_kwargs(schedule_kwargs)
         epochs = epochs or self.config.n_epochs
         dataset = self.make_dataset(training_data, shuffle=True, concatenate=True)
         steps_per_epoch = dtf.get_n_batches(dataset)
@@ -603,6 +624,7 @@ class ModelBase(InitializationMixin):
             :code:`checkpoint_freq` and :code:`checkpoint_dir`) are also
             passed to :code:`initialization`.
         """
+        self._check_fit_kwargs(kwargs)
         best_of = best_of or self.config.best_of
         init_kwargs = {
             **{k: v for k, v in kwargs.items() if k not in _FIT_ONLY_KWARGS},
@@ -889,6 +911,12 @@ class ModelBase(InitializationMixin):
         if isinstance(inputs, Dataset) and not concatenate:
             return [inputs]
 
+        if isinstance(inputs, list) and concatenate:
+            raise ValueError(
+                "A single dataset is needed here. Pass the Data object "
+                "instead, or load the dataset with concatenate=True."
+            )
+
         return inputs
 
     def get_training_time_series(
@@ -966,7 +994,6 @@ class ModelBase(InitializationMixin):
             Each output, as an array (one session or :code:`concatenate=True`)
             or a list of arrays (one for each session).
         """
-        self._check_single_gpu()
         step_size = None
         if remove_edge_effects:
             step_size = _edge_effects_step_size(self.keras_model.input_sequence_length)
@@ -986,9 +1013,7 @@ class ModelBase(InitializationMixin):
             for key in keys:
                 value = np.concatenate(session[key])
                 if remove_edge_effects:
-                    value = _remove_edge_effects(
-                        value, _edge_effects_step_size(value.shape[1])
-                    )
+                    value = _remove_edge_effects(value)
                 outputs[key].append(np.concatenate(value))
 
         for key in keys:
