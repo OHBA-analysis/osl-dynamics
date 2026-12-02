@@ -24,6 +24,9 @@ from osl_dynamics.models.base.variational import VariationalModelBase
 class Config(dynemo.Config, SessionConfig):
     """Settings for DIVE.
 
+    The default initialization is :code:`init_method='random_subset'`
+    with :code:`n_init=5` and :code:`n_init_epochs=2`.
+
     Parameters
     ----------
     model_name : str, optional

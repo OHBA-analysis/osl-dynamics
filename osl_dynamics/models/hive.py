@@ -31,6 +31,9 @@ from osl_dynamics.models.base.observation import SessionMVNMixin
 class Config(ConfigBase, MarkovConfig, KLAnnealingConfig, SessionConfig, MVNConfig):
     """Settings for HIVE.
 
+    The default initialization is :code:`init_method='random_state_time_course'`
+    with :code:`n_init=3` and :code:`n_init_epochs=1`.
+
     Parameters
     ----------
     model_name : str, optional

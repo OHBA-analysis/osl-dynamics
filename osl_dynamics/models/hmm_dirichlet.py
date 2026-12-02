@@ -33,6 +33,9 @@ from osl_dynamics.models.base.markov import (
 class Config(ConfigBase, MarkovConfig):
     """Settings for HMM-Dirichlet.
 
+    The default initialization is :code:`init_method='random_subset'`
+    with :code:`n_init=3` and :code:`n_init_epochs=1`.
+
     Parameters
     ----------
     model_name : str, optional

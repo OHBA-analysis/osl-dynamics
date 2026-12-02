@@ -10,6 +10,7 @@
 
 import ast
 import atexit
+import importlib
 import inspect
 import json
 import os
@@ -206,6 +207,27 @@ def skip_reexported(app, what, name, obj, skip, options):
     return skip
 
 
+def document_configs(app, what, name, obj, skip, options):
+    """Document the settings of the model configs.
+
+    The parameters of the base classes are added to the docstring of a model
+    config when the class is created, so the docstring is taken from the
+    class. The attributes of the configs are these settings, so they are not
+    listed again.
+    """
+    parts = name.split(".")
+    if parts[:2] != ["osl_dynamics", "models"]:
+        return None
+    if what == "class" and len(parts) == 4 and parts[-1] == "Config":
+        config = importlib.import_module(".".join(parts[:-1])).Config
+        lines = inspect.cleandoc(config.__doc__).splitlines() + [""]
+        app.emit("autodoc-process-docstring", what, name, None, None, lines)
+        obj.docstring = "\n".join(lines)
+    if what == "attribute" and "Config" in parts[-2]:
+        return True
+    return None
+
+
 def resolve_reference(app, env, node, contnode):
     """Resolve a Python reference Sphinx could not.
 
@@ -273,6 +295,7 @@ def prepare_markdown(app, doctree, docname):
 
 
 def setup(app):
+    app.connect("autoapi-skip-member", document_configs)
     app.connect("autoapi-skip-member", skip_reexported)
     app.connect("missing-reference", resolve_reference)
     app.connect("doctree-resolved", prepare_markdown)

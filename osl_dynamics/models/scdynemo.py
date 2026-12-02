@@ -25,6 +25,9 @@ from osl_dynamics.models.base.configs import (
 class Config(dynemo.Config):
     """Settings for SC-DyNeMo.
 
+    The default initialization is :code:`init_method='random_subset'`
+    with :code:`n_init=5` and :code:`n_init_epochs=2`.
+
     Parameters
     ----------
     model_name : str, optional

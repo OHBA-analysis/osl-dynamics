@@ -9,22 +9,33 @@ import numpy as np
 
 from osl_dynamics.data import SessionLabels
 
+# Order of the groups of settings in the docstring of a model config
+PARAMETER_GROUPS = [
+    "RNNConfig",
+    "AlphaTemperatureConfig",
+    "MVNConfig",
+    "SessionConfig",
+    "MarkovConfig",
+    "KLAnnealingConfig",
+    "VariationalConfig",
+    "ConfigBase",
+]
+
 
 def document_parameters(cls: type) -> type:
     """Class decorator that adds the parameters of the base classes to the
     docstring.
 
-    The Parameters sections of the docstrings of the base classes (other than
-    model configs) are appended to the class docstring, which must end with
-    its Parameters section.
+    The Parameters sections of the docstrings of the groups of settings the
+    class inherits are appended to the class docstring (in the order of
+    :code:`PARAMETER_GROUPS`), which must end with its Parameters section.
     """
-    sections = []
-    bases = [base for base in cls.__mro__[1:] if base.__name__ != "Config"]
-    bases.sort(key=lambda base: base.__name__ == "ConfigBase")
-    for base in bases:
-        doc = base.__dict__.get("__doc__")
-        if doc and "----------\n" in doc:
-            sections.append(doc.split("----------\n", 1)[1].rstrip() + "\n")
+    groups = {base.__name__: base for base in cls.__mro__[1:]}
+    sections = [
+        groups[name].__doc__.split("----------\n", 1)[1].rstrip() + "\n"
+        for name in PARAMETER_GROUPS
+        if name in groups
+    ]
     cls.__doc__ = cls.__doc__.rstrip() + "\n" + "".join(sections)
     return cls
 
@@ -37,14 +48,15 @@ class ConfigBase:
     ----------
     init_method : str, optional
         Initialization method used by :code:`initialization` and
-        :code:`train`.
+        :code:`train`: :code:`'random_state_time_course'`,
+        :code:`'random_subset'`, :code:`'nfindr'` or
+        :code:`'single_subject'`.
     n_init : int, optional
         Number of initializations.
     n_init_epochs : int, optional
         Number of epochs for each initialization.
     init_take : float, optional
         Fraction of the dataset to use in the initialization.
-
     batch_size : int
         Mini-batch size.
     learning_rate : float

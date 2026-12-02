@@ -32,6 +32,9 @@ from osl_dynamics.utils.progress import progress
 class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
     """Settings for DyNeStE.
 
+    The default initialization is :code:`init_method='random_state_time_course'`
+    with :code:`n_init=3` and :code:`n_init_epochs=1`.
+
     Parameters
     ----------
     model_name : str, optional

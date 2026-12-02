@@ -34,6 +34,9 @@ _logger = logging.getLogger("osl-dynamics")
 class Config(ConfigBase, VariationalConfig, RNNConfig):
     """Settings for M-DyNeMo.
 
+    The default initialization is :code:`init_method='random_subset'`
+    with :code:`n_init=5` and :code:`n_init_epochs=2`.
+
     Parameters
     ----------
     model_name : str, optional
