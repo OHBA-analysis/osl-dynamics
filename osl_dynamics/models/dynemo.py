@@ -52,7 +52,6 @@ class Config(
 
     model_name: str = "DyNeMo"
 
-    # Initialization
     init_method: str = "random_subset"
     n_init: int = 5
     n_init_epochs: int = 2

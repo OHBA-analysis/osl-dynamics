@@ -55,7 +55,6 @@ class Config(ConfigBase, MarkovConfig, MVNConfig):
 
     model_name: str = "HMM"
 
-    # Initialization
     init_method: str = "random_state_time_course"
     n_init: int = 3
     n_init_epochs: int = 1

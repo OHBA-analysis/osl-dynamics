@@ -48,7 +48,6 @@ class Config(ConfigBase, MarkovConfig, KLAnnealingConfig, SessionConfig, MVNConf
 
     model_name: str = "HIVE"
 
-    # Initialization
     init_method: str = "random_state_time_course"
     n_init: int = 3
     n_init_epochs: int = 1

@@ -62,7 +62,6 @@ class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
 
     model_name: str = "DyNeStE"
 
-    # Gumbel-Softmax temperature
     gumbel_annealing: bool = False
     gumbel_annealing_curve: Literal["linear", "exp"] = None
     initial_gumbel_temperature: float = 1.0
@@ -70,7 +69,6 @@ class Config(ConfigBase, VariationalConfig, RNNConfig, MVNConfig):
     gumbel_annealing_slope: float = None
     n_gumbel_annealing_epochs: int = None
 
-    # Initialization
     init_method: str = "random_state_time_course"
     n_init: int = 3
     n_init_epochs: int = 1

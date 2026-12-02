@@ -363,6 +363,8 @@ class ModelBase(InitializationMixin):
     keras_model_type = None
     osld_version = None
 
+    # Setup
+
     def __init__(self, config: ConfigBase) -> None:
         self._identifier = uuid.uuid4().hex
         self.config = config
@@ -735,7 +737,18 @@ class ModelBase(InitializationMixin):
         self.reset_optimizer()
         return results
 
-    # Weights
+    def _static_loss_scale(self, n_sequences: int) -> float:
+        """Scale for losses that do not depend on time (e.g. regularizers).
+
+        The losses are divided by the number of sequences in the training
+        data, and by the sequence length if :code:`loss_reduction='mean'`.
+        """
+        scale = 1.0 / n_sequences
+        if self.config.loss_reduction == "mean":
+            scale /= self.config.sequence_length
+        return scale
+
+    # Weights and optimizer
 
     def get_weights(self) -> list:
         """Values of all weights in the Keras model."""
@@ -949,16 +962,7 @@ class ModelBase(InitializationMixin):
             concatenate=concatenate,
         )
 
-    def _static_loss_scale(self, n_sequences: int) -> float:
-        """Scale for losses that do not depend on time (e.g. regularizers).
-
-        The losses are divided by the number of sequences in the training
-        data, and by the sequence length if :code:`loss_reduction='mean'`.
-        """
-        scale = 1.0 / n_sequences
-        if self.config.loss_reduction == "mean":
-            scale /= self.config.sequence_length
-        return scale
+    # Inference
 
     def _infer(
         self,

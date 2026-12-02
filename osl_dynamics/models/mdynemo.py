@@ -85,7 +85,6 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
 
     model_name: str = "M-DyNeMo"
 
-    # Observation model parameters
     n_correlation_modes: int = None
     learn_means: bool = None
     learn_standard_deviations: bool = None
@@ -100,7 +99,6 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
     correlations_regularizer: Callable = None
     pca_components: np.ndarray = None
 
-    # Initialization
     init_method: str = "random_subset"
     n_init: int = 5
     n_init_epochs: int = 2

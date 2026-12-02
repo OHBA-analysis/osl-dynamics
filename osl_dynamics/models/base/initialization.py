@@ -204,7 +204,7 @@ class InitializationMixin:
 
         return best_history
 
-    # Public methods
+    # Initialization methods
 
     def initialization(
         self, *args, method: Optional[str] = None, **kwargs

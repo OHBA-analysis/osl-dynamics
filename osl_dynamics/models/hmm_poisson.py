@@ -44,11 +44,9 @@ class Config(ConfigBase, MarkovConfig):
 
     model_name: str = "HMM-Poisson"
 
-    # Observation model parameters
     learn_log_rates: bool = None
     initial_log_rates: np.ndarray = None
 
-    # Initialization
     init_method: str = "random_state_time_course"
     n_init: int = 3
     n_init_epochs: int = 1
