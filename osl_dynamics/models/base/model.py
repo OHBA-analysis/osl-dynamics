@@ -103,7 +103,7 @@ class KerasModelBase(tf.keras.Model):
     """
 
     # Outputs of call that are added to give the loss
-    loss_names = ("ll_loss",)
+    loss_names = ("nll_loss",)
 
     # Value of jit_compile the Keras model is compiled with
     jit_compile_setting = "auto"

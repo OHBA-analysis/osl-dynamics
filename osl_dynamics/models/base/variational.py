@@ -16,7 +16,7 @@ from osl_dynamics.utils.progress import progress
 class VariationalKerasModelBase(KerasModelBase):
     """Keras model trained with amortized variational inference.
 
-    Subclasses return :code:`ll_loss` and :code:`kl_loss` from :code:`call`.
+    Subclasses return :code:`nll_loss` and :code:`kl_loss` from :code:`call`.
 
     Parameters
     ----------
@@ -24,7 +24,7 @@ class VariationalKerasModelBase(KerasModelBase):
         Settings for the model.
     """
 
-    loss_names = ("ll_loss", "kl_loss")
+    loss_names = ("nll_loss", "kl_loss")
 
 
 class VariationalModelBase(ModelBase):
@@ -133,7 +133,7 @@ class VariationalModelBase(ModelBase):
         return outputs["alpha"]
 
     def losses(self, dataset: TrainingData, verbose: int = 1) -> Tuple[float, float]:
-        """Log-likelihood and KL losses, averaged over sequences.
+        """Negative log-likelihood and KL losses, averaged over sequences.
 
         :code:`theta` is the posterior mean (no sampling).
 
@@ -146,21 +146,21 @@ class VariationalModelBase(ModelBase):
 
         Returns
         -------
-        ll_loss : float
+        nll_loss : float
             Negative log-likelihood loss.
         kl_loss : float
             KL divergence loss.
         """
         dataset = self.make_dataset(dataset, concatenate=True)
-        ll_loss = []
+        nll_loss = []
         kl_loss = []
         weights = []
         for batch in progress(dataset, desc="Calculating losses", disable=not verbose):
-            outputs = self.keras_model.infer(batch, ("ll_loss", "kl_loss"))
-            ll_loss.append(outputs["ll_loss"])
+            outputs = self.keras_model.infer(batch, ("nll_loss", "kl_loss"))
+            nll_loss.append(outputs["nll_loss"])
             kl_loss.append(outputs["kl_loss"])
             weights.append(batch["data"].shape[0])
-        return np.average(ll_loss, weights=weights), np.average(
+        return np.average(nll_loss, weights=weights), np.average(
             kl_loss, weights=weights
         )
 

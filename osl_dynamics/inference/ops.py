@@ -102,7 +102,7 @@ def mvn_log_prob_per_state(x: tf.Tensor, mu: tf.Tensor, sigma: tf.Tensor) -> tf.
 
     Returns
     -------
-    log_likelihood : tf.Tensor
+    log_prob : tf.Tensor
         Log-likelihood. Shape is (None, sequence_length, n_states).
     """
     x = tf.cast(x, tf.float32)
@@ -124,9 +124,9 @@ def mvn_log_prob_per_state(x: tf.Tensor, mu: tf.Tensor, sigma: tf.Tensor) -> tf.
         d = tf.expand_dims(X, axis=0) - tf.expand_dims(mu, axis=-1)  # (K, D, N*T)
         z = tf.linalg.triangular_solve(L, d, lower=True)
         quad = tf.reduce_sum(tf.square(z), axis=-2)  # (K, N*T)
-        log_likelihood = const - tf.expand_dims(log_det, axis=-1) - 0.5 * quad
-        log_likelihood = tf.reshape(
-            tf.transpose(log_likelihood),
+        log_prob = const - tf.expand_dims(log_det, axis=-1) - 0.5 * quad
+        log_prob = tf.reshape(
+            tf.transpose(log_prob),
             [batch_size, sequence_length, n_states],
         )
     else:
@@ -135,10 +135,10 @@ def mvn_log_prob_per_state(x: tf.Tensor, mu: tf.Tensor, sigma: tf.Tensor) -> tf.
         d = X - tf.expand_dims(mu, axis=-1)  # (N, K, D, T)
         z = tf.linalg.triangular_solve(L, d, lower=True)
         quad = tf.reduce_sum(tf.square(z), axis=-2)  # (N, K, T)
-        log_likelihood = const - tf.expand_dims(log_det, axis=-1) - 0.5 * quad
-        log_likelihood = tf.transpose(log_likelihood, [0, 2, 1])
+        log_prob = const - tf.expand_dims(log_det, axis=-1) - 0.5 * quad
+        log_prob = tf.transpose(log_prob, [0, 2, 1])
 
-    return log_likelihood
+    return log_prob
 
 
 def forward_backward_rescale(log_B, P, Pi_0):

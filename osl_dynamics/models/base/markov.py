@@ -72,7 +72,7 @@ class MarkovKerasModelBase(KerasModelBase):
         return self.obs_model.log_likelihood(inputs["data"])
 
     def markov_outputs(self, ll: tf.Tensor) -> dict:
-        """Posterior of the states and the expected log-likelihood loss.
+        """Posterior of the states and the negative expected log-likelihood.
 
         Parameters
         ----------
@@ -83,12 +83,12 @@ class MarkovKerasModelBase(KerasModelBase):
         Returns
         -------
         outputs : dict
-            :code:`ll_loss`, :code:`gamma` and :code:`xi`.
+            :code:`nll_loss`, :code:`gamma` and :code:`xi`.
         """
         gamma, xi = self.markov_chain.posterior(ll)
         expected_ll = tf.reduce_sum(tf.cast(gamma, tf.float32) * ll, axis=-1)
-        ll_loss = -ops.reduce_over_time(expected_ll, self.config.loss_reduction)
-        return {"ll_loss": ll_loss, "gamma": gamma, "xi": xi}
+        nll_loss = -ops.reduce_over_time(expected_ll, self.config.loss_reduction)
+        return {"nll_loss": nll_loss, "gamma": gamma, "xi": xi}
 
     def call(self, inputs: dict, training: bool = False) -> dict:
         return self.markov_outputs(self.log_likelihood(inputs))

@@ -12,7 +12,7 @@ classes:
   shared by several models.
 - ``KerasModel``: a Keras model whose layers (attributes such as ``obs_model``,
   ``markov_chain``, ``inference_rnn`` and ``model_rnn``) are built from the
-  config. Its ``call`` method returns the loss terms (``ll_loss`` and, for
+  config. Its ``call`` method returns the loss terms (``nll_loss`` and, for
   some models, ``kl_loss``) and inferred quantities.
 - ``Model``: the class used to train and analyze the model. It holds the
   config and the Keras model (``model.keras_model``).

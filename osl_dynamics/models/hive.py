@@ -73,7 +73,7 @@ class KerasModel(MarkovKerasModelBase):
     config : osl_dynamics.models.hive.Config
     """
 
-    loss_names = ("ll_loss", "kl_loss")
+    loss_names = ("nll_loss", "kl_loss")
     jit_compile_setting = False
     session_inputs = True
 

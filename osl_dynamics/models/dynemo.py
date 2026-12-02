@@ -127,7 +127,7 @@ class KerasModel(VariationalKerasModelBase):
 
         # Log-likelihood
         ll, obs_kl = self._log_likelihood_and_kl(inputs, alpha, training)
-        ll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
+        nll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
 
         # Prior of theta
         prior = self.model_rnn(theta, training=training)
@@ -141,7 +141,7 @@ class KerasModel(VariationalKerasModelBase):
         )
 
         return {
-            "ll_loss": ll_loss,
+            "nll_loss": nll_loss,
             "kl_loss": self.anneal(kl_loss + obs_kl, training),
             "theta": theta,
             "alpha": alpha,

@@ -300,7 +300,7 @@ class ProgressBarCallback(callbacks.Callback):
     """Callback to show progress bars when training or predicting.
 
     The progress bars are made with :func:`osl_dynamics.utils.progress.progress`
-    and show the loss terms (e.g. :code:`ll_loss` and :code:`kl_loss`) when
+    and show the loss terms (e.g. :code:`nll_loss` and :code:`kl_loss`) when
     training.
 
     This callback should be first in the list of callbacks, so the progress
@@ -331,7 +331,7 @@ class ProgressBarCallback(callbacks.Callback):
         """Loss terms to show after the progress bar.
 
         The total loss is shown first and the terms without their
-        :code:`_loss` suffix (e.g. :code:`loss`, :code:`ll`, :code:`kl`),
+        :code:`_loss` suffix (e.g. :code:`loss`, :code:`nll`, :code:`kl`),
         followed by the validation losses, so the most important values are
         kept when the line is trimmed to fit a narrow terminal.
         """

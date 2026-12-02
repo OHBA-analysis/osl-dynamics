@@ -220,7 +220,7 @@ class KerasModel(VariationalKerasModelBase):
 
         # Log-likelihood
         ll = self.obs_model.log_likelihood(x, alpha, beta)
-        ll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
+        nll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
 
         # Prior of theta
         theta = tf.concat([power_theta, fc_theta], axis=2)
@@ -237,7 +237,7 @@ class KerasModel(VariationalKerasModelBase):
             )
 
         return {
-            "ll_loss": ll_loss,
+            "nll_loss": nll_loss,
             "kl_loss": self.anneal(kl_loss, training),
             "power_theta": power_theta,
             "fc_theta": fc_theta,

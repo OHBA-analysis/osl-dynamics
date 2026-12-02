@@ -170,8 +170,8 @@ class KerasModel(VariationalKerasModelBase):
             states = tf.nn.softmax(theta / self.gumbel_temperature, axis=-1)
 
         # Expected log-likelihood
-        ll = tf.reduce_sum(alpha * self.obs_model.log_likelihood(x), axis=-1)
-        ll_loss = -ops.reduce_over_time(ll, config.loss_reduction)
+        expected_ll = tf.reduce_sum(alpha * self.obs_model.log_likelihood(x), axis=-1)
+        nll_loss = -ops.reduce_over_time(expected_ll, config.loss_reduction)
 
         # Prior of the states
         model_theta = self.model_rnn(states, training=training)["theta"]
@@ -180,7 +180,7 @@ class KerasModel(VariationalKerasModelBase):
         )
 
         return {
-            "ll_loss": ll_loss,
+            "nll_loss": nll_loss,
             "kl_loss": self.anneal(kl_loss, training),
             "theta": theta,
             "alpha": alpha,
