@@ -53,7 +53,18 @@ class EmbeddingLayer(layers.Layer):
         return tf.concat([2 * x, norm_sq - 1], axis=-1) / (norm_sq + 1)
 
     def inverse_project(self, embeddings: np.ndarray) -> np.ndarray:
-        """Values of the embedding layer that give the embeddings."""
+        """Values of the embedding layer that give the embeddings.
+
+        Parameters
+        ----------
+        embeddings : np.ndarray
+            Embeddings. Shape is (..., embeddings_dim).
+
+        Returns
+        -------
+        values : np.ndarray
+            Values of the embedding layer.
+        """
         if not self.unit_norm:
             return embeddings
         if not np.allclose(np.linalg.norm(embeddings, axis=-1), 1, atol=1e-4):
@@ -205,7 +216,13 @@ class SessionDeviationLayer(layers.Layer):
         return (concentration / rate) * deviation_map, kl
 
     def regularization(self) -> tf.Tensor:
-        """Regularization of the decoder."""
+        """Regularization of the decoder.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return self.decoder.regularization()
 
 
@@ -334,7 +351,13 @@ class SessionMVNLayer(layers.Layer):
         self.built = True
 
     def session_embeddings(self) -> tf.Tensor:
-        """Embedding of each session. Shape is (n_sessions, embeddings_dim)."""
+        """Embedding of each session.
+
+        Returns
+        -------
+        embeddings : tf.Tensor
+            Shape is (n_sessions, embeddings_dim).
+        """
         embeddings = 0.0
         for label in self.session_labels:
             values = tf.constant(label.values)
@@ -346,7 +369,13 @@ class SessionMVNLayer(layers.Layer):
     def set_static_loss_scale(self, scale: float) -> None:
         """Set the scale of the losses that occur once for a dataset: the KL
         divergence of the deviation magnitudes and the regularization of the
-        deviation decoders. The scale is saved with the weights."""
+        deviation decoders. The scale is saved with the weights.
+
+        Parameters
+        ----------
+        scale : float
+            Scale.
+        """
         self.static_loss_scale.assign(scale)
         self.static_loss_scale_set = True
 
@@ -455,7 +484,13 @@ class SessionMVNLayer(layers.Layer):
         return self.session_parameters(training=training, session_id=session_id)
 
     def regularization(self) -> tf.Tensor:
-        """Regularization of the group parameters and the deviation decoders."""
+        """Regularization of the group parameters and the deviation decoders.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         reg = self.means.regularization() + self.covariances.regularization()
         for deviation in [self.means_deviation, self.covariances_deviation]:
             if deviation is not None:

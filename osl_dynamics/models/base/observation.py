@@ -30,15 +30,38 @@ class MVNMixin:
     _supports_random_state_time_course_initialization = True
 
     def get_means(self) -> np.ndarray:
-        """Means. Shape is (n_states, n_channels)."""
+        """Get the means.
+
+        Returns
+        -------
+        means : np.ndarray
+            Mean of each state or mode. Shape is (n_states, n_channels) or (n_modes, n_channels).
+        """
         return self.keras_model.obs_model.means.value().numpy()
 
     def get_covariances(self) -> np.ndarray:
-        """Covariances. Shape is (n_states, n_channels, n_channels)."""
+        """Get the covariances.
+
+        Returns
+        -------
+        covariances : np.ndarray
+            Covariance of each state or mode. Shape is (n_states, n_channels, n_channels) or
+            (n_modes, n_channels, n_channels).
+        """
         return self.keras_model.obs_model.covariances.value().numpy()
 
     def get_observation_model_parameters(self) -> Tuple[np.ndarray, np.ndarray]:
-        """Means and covariances."""
+        """Get the means and covariances.
+
+        Returns
+        -------
+        means : np.ndarray
+            Mean of each state or mode. Shape is (n_states, n_channels) or
+            (n_modes, n_channels).
+        covariances : np.ndarray
+            Covariance of each state or mode. Shape is
+            (n_states, n_channels, n_channels) or (n_modes, n_channels, n_channels).
+        """
         return self.get_means(), self.get_covariances()
 
     def set_means(self, means: np.ndarray, update_initializer: bool = True) -> None:
@@ -47,7 +70,8 @@ class MVNMixin:
         Parameters
         ----------
         means : np.ndarray
-            Means. Shape is (n_states, n_channels).
+            Mean of each state or mode. Shape is (n_states, n_channels) or
+            (n_modes, n_channels).
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
@@ -61,8 +85,9 @@ class MVNMixin:
         Parameters
         ----------
         covariances : np.ndarray
-            Covariances. Shape is (n_states, n_channels, n_channels). If the
-            model has diagonal covariances, the diagonal is used.
+            Covariance of each state or mode. Shape is
+            (n_states, n_channels, n_channels) or (n_modes, n_channels, n_channels).
+            If the model has diagonal covariances, the diagonal is used.
         update_initializer : bool, optional
             Should we use this value when the model is reset?
         """
@@ -76,7 +101,8 @@ class MVNMixin:
         Parameters
         ----------
         parameters : tuple
-            Means and covariances.
+            Means and covariances, as returned by
+            :code:`get_observation_model_parameters`.
         update_initializer : bool, optional
             Should we use these values when the model is reset?
         """
@@ -174,12 +200,26 @@ class SessionMVNMixin(MVNMixin):
     """
 
     def get_session_means(self) -> np.ndarray:
-        """Session-specific means. Shape is (n_sessions, n_states, n_channels)."""
+        """Get the session-specific means.
+
+        Returns
+        -------
+        means : np.ndarray
+            Mean of each state or mode for each session. Shape is
+            (n_sessions, n_states, n_channels) or (n_sessions, n_modes, n_channels).
+        """
         return self.keras_model.obs_model.session_parameters()[0].numpy()
 
     def get_session_covariances(self) -> np.ndarray:
-        """Session-specific covariances.
-        Shape is (n_sessions, n_states, n_channels, n_channels)."""
+        """Get the session-specific covariances.
+
+        Returns
+        -------
+        covariances : np.ndarray
+            Covariance of each state or mode for each session. Shape is
+            (n_sessions, n_states, n_channels, n_channels) or
+            (n_sessions, n_modes, n_channels, n_channels).
+        """
         return self.keras_model.obs_model.session_parameters()[1].numpy()
 
     def get_label_embeddings(self) -> dict:
@@ -202,8 +242,14 @@ class SessionMVNMixin(MVNMixin):
         return embeddings
 
     def get_session_embeddings(self) -> np.ndarray:
-        """Embedding of each session (the sum of the embeddings of its labels).
-        Shape is (n_sessions, embeddings_dim)."""
+        """Get the embedding of each session.
+
+        Returns
+        -------
+        embeddings : np.ndarray
+            Embedding of each session (the sum of the embeddings of its labels).
+            Shape is (n_sessions, embeddings_dim).
+        """
         return self.keras_model.obs_model.session_embeddings().numpy()
 
     def set_embeddings(self, embeddings: dict) -> None:
@@ -322,6 +368,23 @@ class SessionMVNMixin(MVNMixin):
         self.keras_model.obs_model.set_static_loss_scale(scale)
 
     def free_energy(self, *args, **kwargs):
+        """Variational free energy.
+
+        A warning is logged if :code:`set_regularizers` has not been called,
+        because the KL divergence of the session deviations is then left out.
+
+        Parameters
+        ----------
+        *args, **kwargs
+            Arguments of the :code:`free_energy` method of the model:
+            :code:`dataset` and :code:`concatenate` (and :code:`verbose` for DIVE).
+
+        Returns
+        -------
+        free_energy : float or np.ndarray
+            Free energy, or free energy of each session if
+            :code:`concatenate=False` (shape (n_sessions,)).
+        """
         obs_model = self.keras_model.obs_model
         deviations = [obs_model.means_deviation, obs_model.covariances_deviation]
         if any(d is not None for d in deviations) and not (

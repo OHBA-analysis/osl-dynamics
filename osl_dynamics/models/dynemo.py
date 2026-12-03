@@ -1,6 +1,38 @@
-"""Dynamic Network Modes (DyNeMo).
+r"""Dynamic Network Modes (DyNeMo).
 
-See the :doc:`documentation </user_guide/models/dynemo>` for a description of this model.
+DyNeMo describes a time series with a small number of modes that mix: the
+mean and covariance at each time point are weighted sums of the mode means,
+:math:`\mu_j`, and covariances, :math:`D_j`:
+
+.. math::
+    p(x_t | \theta_t) = \mathcal{N}(m_t, C_t), \quad
+    m_t = \sum_j \alpha_{jt} \mu_j, \quad
+    C_t = \sum_j \alpha_{jt} D_j.
+
+The mixing coefficients, :math:`\alpha_{jt}`, are positive and sum to one at
+each time point (they are a softmax transform of the logits,
+:math:`\theta_t`), so several modes can be active at the same time. A
+recurrent neural network (the model RNN) predicts the distribution of each
+logit from all of the previous logits, so the model can describe long-range
+temporal dependencies.
+
+DyNeMo is trained with amortized variational inference. A second recurrent
+neural network (the inference RNN) predicts the posterior of the logits from
+the data, and the cost function is the variational free energy: the negative
+log-likelihood plus the KL divergence between the posterior and the prior
+from the model RNN. The inferred mixing coefficients are returned by
+:meth:`~osl_dynamics.models.dynemo.Model.get_alpha`.
+
+See the :doc:`documentation </user_guide/models/dynemo>` for a full
+description of this model.
+
+References
+----------
+- C Gohil, et al., Mixtures of large-scale dynamic functional brain network
+  modes. `NeuroImage, 2022
+  <https://doi.org/10.1016/j.neuroimage.2022.119595>`_.
+- C Gohil, et al., osl-dynamics, a toolbox for modeling fast dynamic brain
+  activity. `eLife, 2024 <https://elifesciences.org/articles/91949>`_.
 """
 
 from dataclasses import dataclass
@@ -106,7 +138,13 @@ class KerasModel(VariationalKerasModelBase):
         self.obs_model = self.make_obs_model()
 
     def make_obs_model(self) -> MixtureMVNLayer:
-        """Observation model."""
+        """Create the observation model.
+
+        Returns
+        -------
+        obs_model : osl_dynamics.inference.layers.MixtureMVNLayer
+            Observation model.
+        """
         config = self.config
         return MixtureMVNLayer(config.n_modes, **config.mvn_kwargs(), name="obs_model")
 
@@ -173,11 +211,23 @@ class KerasModel(VariationalKerasModelBase):
 
 
 class Model(MVNMixin, VariationalModelBase):
-    """DyNeMo.
+    """Dynamic Network Modes.
+
+    See :mod:`osl_dynamics.models.dynemo` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.dynemo.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        alpha = model.get_alpha(data)
+        means, covariances = model.get_observation_model_parameters()
     """
 
     config_type = Config

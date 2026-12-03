@@ -1,4 +1,12 @@
-"""HMM with a Dirichlet observation model for compositional data.
+r"""Hidden Markov Model (HMM) with a Dirichlet observation model.
+
+An :mod:`HMM <osl_dynamics.models.hmm>` for compositional data: each sample
+is a vector of positive values that sum to one over the channels
+(categories). Each state has a concentration, :math:`a_{kc}`, for each
+channel:
+
+.. math::
+    p(x_t | s_t = k) = \mathrm{Dirichlet}(x_t | a_k).
 
 The data is split into windows of :code:`window_size` samples and the hidden
 state is constant within a window. :code:`sequence_length` is the number of
@@ -7,6 +15,10 @@ mean log-density of the samples in the window. This is a tempered likelihood
 (the mean rather than the sum over the samples), so the free energy and
 evidence are those of the tempered model, not of the joint density of the
 samples in each window.
+
+The temporal model (a transition probability matrix) and the training are the
+same as the HMM's. The concentrations are returned by
+:meth:`~osl_dynamics.models.hmm_dirichlet.Model.get_concentration`.
 """
 
 from dataclasses import dataclass
@@ -125,11 +137,23 @@ class KerasModel(MarkovKerasModelBase):
 
 
 class Model(MarkovModelBase):
-    """HMM-Dirichlet.
+    """Hidden Markov Model with a Dirichlet observation model.
+
+    See :mod:`osl_dynamics.models.hmm_dirichlet` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.hmm_dirichlet.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        gamma = model.get_gamma(data)
+        concentration = model.get_concentration()
     """
 
     config_type = Config
@@ -137,11 +161,25 @@ class Model(MarkovModelBase):
     _supports_random_state_time_course_initialization = True
 
     def get_concentration(self) -> np.ndarray:
-        """Concentrations. Shape is (n_states, n_channels)."""
+        """Get the concentrations.
+
+        Returns
+        -------
+        concentration : np.ndarray
+            Concentration of each state and channel.
+            Shape is (n_states, n_channels).
+        """
         return self.keras_model.obs_model.concentration.value().numpy()
 
     def get_observation_model_parameters(self) -> np.ndarray:
-        """Concentrations."""
+        """Get the concentrations.
+
+        Returns
+        -------
+        concentration : np.ndarray
+            Concentration of each state and channel.
+            Shape is (n_states, n_channels).
+        """
         return self.get_concentration()
 
     def set_concentration(
@@ -176,7 +214,14 @@ class Model(MarkovModelBase):
         self.set_concentration(concentration, update_initializer)
 
     def get_n_params_generative_model(self) -> int:
-        """Number of trainable parameters in the generative model."""
+        """Get the number of trainable parameters in the generative model.
+
+        Returns
+        -------
+        n_params : int
+            Number of trainable concentrations, transition probabilities and
+            initial state probabilities.
+        """
         c = self.config
         return (
             int(c.learn_concentration) * c.n_states * c.n_channels

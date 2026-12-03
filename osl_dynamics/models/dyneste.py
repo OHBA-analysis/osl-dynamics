@@ -1,6 +1,34 @@
-"""Dynamic Network States (DyNeStE).
+r"""Dynamic Network States (DyNeStE).
 
-See the :doc:`documentation </user_guide/models/dyneste>` for a description of this model.
+DyNeStE combines the mutually exclusive states of the
+:mod:`HMM <osl_dynamics.models.hmm>` with the recurrent neural network
+temporal model of :mod:`DyNeMo <osl_dynamics.models.dynemo>`. One state is
+active at each time point and each state has a mean and covariance:
+
+.. math::
+    p(x_t | s_t = k) = \mathcal{N}(m_k, C_k).
+
+A recurrent neural network (the model RNN) predicts the probability of the
+next state from all of the previous states, not just the current state, so
+the model can describe long-range temporal dependencies.
+
+DyNeStE is trained with amortized variational inference, as DyNeMo is. A
+second recurrent neural network (the inference RNN) predicts the posterior of
+the state at each time point from the data, and samples of the states from
+the Gumbel-Softmax distribution (a continuous relaxation of the categorical
+distribution) are passed to the model RNN. The inferred state probabilities
+are returned by :meth:`~osl_dynamics.models.dyneste.Model.get_alpha`.
+
+See the :doc:`documentation </user_guide/models/dyneste>` for a full
+description of this model.
+
+References
+----------
+- S Cho, R Huang, C Gohil, O Parker Jones, M W Woolrich, Modelling discrete
+  states and long-term dynamics in functional brain networks. `Imaging
+  Neuroscience, 2026 <https://doi.org/10.1162/IMAG.a.1237>`_.
+- E Jang, S Gu, B Poole, Categorical reparameterization with Gumbel-Softmax.
+  `arXiv:1611.01144, 2016 <https://arxiv.org/abs/1611.01144>`_.
 """
 
 from dataclasses import dataclass
@@ -188,11 +216,23 @@ class KerasModel(VariationalKerasModelBase):
 
 
 class Model(MVNMixin, VariationalModelBase):
-    """DyNeStE.
+    """Dynamic Network States.
+
+    See :mod:`osl_dynamics.models.dyneste` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.dyneste.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        alpha = model.get_alpha(data)
+        means, covariances = model.get_observation_model_parameters()
     """
 
     config_type = Config

@@ -22,6 +22,11 @@ def add_epsilon(A: tf.Tensor, epsilon: float, diag: bool = False) -> tf.Tensor:
         the vectors.
     diag : bool, optional
         Do we want to add epsilon to the diagonal only?
+
+    Returns
+    -------
+    A : tf.Tensor
+        :code:`A` with epsilon added. Same shape as the input.
     """
     epsilon = tf.cast(epsilon, dtype=tf.float32)
     if diag:
@@ -293,6 +298,16 @@ def compiled(func):
     This is done on first use rather than at import because checking the
     devices initializes them, after which :code:`devices.gpu_growth` and
     :code:`devices.select_gpu` no longer work.
+
+    Parameters
+    ----------
+    func : callable
+        Function to compile.
+
+    Returns
+    -------
+    compiled_func : callable
+        The :code:`tf.function`.
     """
     return tf.function(func, jit_compile=devices.xla_supported())
 

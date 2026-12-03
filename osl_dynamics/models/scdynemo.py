@@ -1,7 +1,21 @@
-"""Single-channel Dynamic Network Modes (SC-DyNeMo).
+r"""Single-channel Dynamic Network Modes (SC-DyNeMo).
 
-DyNeMo for time-delay embedded data from a single channel, where the
-covariance of each mode is that of an oscillator.
+:mod:`DyNeMo <osl_dynamics.models.dynemo>` for time-delay embedded data from
+a single channel. Each mode is an oscillator with an amplitude, :math:`a_j`,
+and a frequency, :math:`f_j`. Its covariance is that of a time-delay embedded
+sinusoid, plus a variance, :math:`\sigma^2_j`, on the diagonal:
+
+.. math::
+    (D_j)_{lm} = \frac{a_j^2}{2} \cos(2 \pi f_j \tau_{lm})
+    + \sigma^2_j \delta_{lm},
+
+where :math:`\tau_{lm}` is the time between lags :math:`l` and :math:`m`. The
+mixing coefficients (:meth:`~osl_dynamics.models.scdynemo.Model.get_alpha`)
+describe when each oscillation is present, and the amplitudes, frequencies
+and variances are returned by
+:meth:`~osl_dynamics.models.scdynemo.Model.get_oscillator_parameters`.
+
+The temporal model and the training are the same as DyNeMo's.
 """
 
 from dataclasses import dataclass
@@ -97,13 +111,25 @@ class KerasModel(dynemo.KerasModel):
 
 
 class Model(dynemo.Model):
-    """SC-DyNeMo.
+    """Single-channel Dynamic Network Modes.
+
+    See :mod:`osl_dynamics.models.scdynemo` for a description of the model.
 
     :code:`set_regularizers` only sets a regularizer for the means.
 
     Parameters
     ----------
     config : osl_dynamics.models.scdynemo.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        alpha = model.get_alpha(data)
+        parameters = model.get_oscillator_parameters()
     """
 
     config_type = Config
@@ -116,27 +142,61 @@ class Model(dynemo.Model):
         self, covariances: np.ndarray, update_initializer: bool = True
     ) -> None:
         """Not available: the covariances are calculated from the oscillator
-        parameters."""
+        parameters.
+
+        Parameters
+        ----------
+        covariances : np.ndarray
+            Not used.
+        update_initializer : bool, optional
+            Not used.
+        """
         raise NotImplementedError(
             "The covariances of SC-DyNeMo are calculated from the oscillator "
             "parameters and can't be set."
         )
 
     def get_amplitudes(self) -> np.ndarray:
-        """Oscillator amplitudes. Shape is (n_modes, 1)."""
+        """Get the oscillator amplitudes.
+
+        Returns
+        -------
+        amplitudes : np.ndarray
+            Amplitude of each mode. Shape is (n_modes, 1).
+        """
         return self.keras_model.obs_model.covariances.amplitudes.value().numpy()
 
     def get_frequencies(self) -> np.ndarray:
-        """Oscillator frequencies in Hz. Shape is (n_modes, 1)."""
+        """Get the oscillator frequencies.
+
+        Returns
+        -------
+        frequencies : np.ndarray
+            Frequency of each mode in Hz. Shape is (n_modes, 1).
+        """
         return self.keras_model.obs_model.covariances.oscillator_frequencies().numpy()
 
     def get_variances(self) -> np.ndarray:
-        """Variances added to the diagonal. Shape is (n_modes, 1, 1)."""
+        """Get the variances added to the diagonal of the covariances.
+
+        Returns
+        -------
+        variances : np.ndarray
+            Variance of each mode. Shape is (n_modes, 1, 1).
+        """
         variances = self.keras_model.obs_model.covariances.variances.value()
         return tf.nn.softplus(variances).numpy()
 
     def get_oscillator_parameters(self) -> Dict[str, np.ndarray]:
-        """Oscillator amplitudes, frequencies and variances."""
+        """Get the oscillator amplitudes, frequencies and variances.
+
+        Returns
+        -------
+        parameters : dict
+            The arrays returned by :code:`get_amplitudes`,
+            :code:`get_frequencies` and :code:`get_variances`, with keys
+            :code:`'amplitudes'`, :code:`'frequencies'` and :code:`'variances'`.
+        """
         return {
             "amplitudes": self.get_amplitudes(),
             "frequencies": self.get_frequencies(),

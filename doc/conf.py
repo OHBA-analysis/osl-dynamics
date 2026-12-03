@@ -243,7 +243,19 @@ def document_configs(app, what, name, obj, skip, options):
         lines = inspect.cleandoc(config.__doc__).splitlines() + [""]
         app.emit("autodoc-process-docstring", what, name, None, None, lines)
         obj.docstring = "\n".join(lines)
-    if what == "attribute" and "Config" in parts[-2]:
+    if what in ("attribute", "method") and "Config" in parts[-2]:
+        return True
+    return None
+
+
+def skip_undocumented(app, what, name, obj, skip, options):
+    """Leave out members of the models and layers that have no docstring.
+
+    These are attributes, constants and overrides of Keras methods (e.g. call).
+    """
+    packages = ("osl_dynamics.models.", "osl_dynamics.inference.")
+    members = ("method", "attribute", "property", "data")
+    if name.startswith(packages) and what in members and not obj.docstring:
         return True
     return None
 
@@ -316,6 +328,7 @@ def prepare_markdown(app, doctree, docname):
 
 def setup(app):
     app.connect("autoapi-skip-member", document_configs)
+    app.connect("autoapi-skip-member", skip_undocumented)
     app.connect("autoapi-skip-member", skip_reexported)
     app.connect("missing-reference", resolve_reference)
     app.connect("doctree-resolved", prepare_markdown)

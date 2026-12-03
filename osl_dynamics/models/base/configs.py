@@ -29,6 +29,16 @@ def document_parameters(cls: type) -> type:
     The Parameters sections of the docstrings of the groups of settings the
     class inherits are appended to the class docstring (in the order of
     :code:`PARAMETER_GROUPS`), which must end with its Parameters section.
+
+    Parameters
+    ----------
+    cls : type
+        Config class.
+
+    Returns
+    -------
+    cls : type
+        The class, with the parameters added to its docstring.
     """
     groups = {base.__name__: base for base in cls.__mro__[1:]}
     sections = [
@@ -409,7 +419,13 @@ class MVNConfig:
 
     def mvn_kwargs(self) -> dict:
         """Keyword arguments for an :code:`MVNLayer` (other than the number
-        of states)."""
+        of states).
+
+        Returns
+        -------
+        kwargs : dict
+            Keyword arguments.
+        """
         return {
             "n_channels": self.n_channels,
             "learn_means": self.learn_means,
@@ -493,6 +509,11 @@ class RNNConfig:
         ----------
         prefix : str
             Either :code:`'inference'` or :code:`'model'`.
+
+        Returns
+        -------
+        kwargs : dict
+            Keyword arguments.
         """
         return {
             "rnn_type": getattr(self, f"{prefix}_rnn_type"),
@@ -593,7 +614,13 @@ class SessionConfig:
 
     def session_mvn_kwargs(self) -> dict:
         """Keyword arguments for a :code:`SessionMVNLayer` (other than the
-        number of states). The config must also be an :code:`MVNConfig`."""
+        number of states). The config must also be an :code:`MVNConfig`.
+
+        Returns
+        -------
+        kwargs : dict
+            Keyword arguments.
+        """
         kwargs = self.mvn_kwargs()
         del kwargs["diagonal_covariances"]
         deviation_kwargs = {

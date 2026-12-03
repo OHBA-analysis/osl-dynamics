@@ -1,6 +1,30 @@
-"""HMM with Integrated Variability Estimation (HIVE).
+r"""HMM with Integrated Variability Estimation (HIVE).
 
-See the :doc:`documentation </user_guide/models/hive>` for a description of this model.
+HIVE extends the :mod:`HMM <osl_dynamics.models.hmm>` to model the
+variability between sessions (e.g. subjects, scanners or sites). The states
+and the transition probability matrix are shared by all sessions, but each
+session, :math:`n`, has its own state means and covariances:
+
+.. math::
+    p(x_t | s_t = k, n) = \mathcal{N}(m^{(n)}_k, C^{(n)}_k).
+
+The session-specific means and covariances are the group-level ones plus a
+deviation, which is calculated from an embedding vector learned for each
+session. Sessions with similar networks have similar embeddings
+(:meth:`~osl_dynamics.models.hive.Model.get_session_embeddings`).
+
+HIVE is trained as the HMM is. The data needs a session ID label and
+:meth:`~osl_dynamics.models.hive.Model.set_regularizers` must be called
+before training.
+
+See the :doc:`documentation </user_guide/models/hive>` for a full description
+of this model.
+
+References
+----------
+- R Huang, C Gohil, M W Woolrich, Modelling variability in functional brain
+  networks using embeddings. `Imaging Neuroscience, 2026
+  <https://doi.org/10.1162/IMAG.a.1188>`_.
 """
 
 from dataclasses import dataclass
@@ -113,11 +137,24 @@ class KerasModel(MarkovKerasModelBase):
 
 
 class Model(SessionMVNMixin, MarkovModelBase):
-    """HIVE.
+    """HMM with Integrated Variability Estimation.
+
+    See :mod:`osl_dynamics.models.hive` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.hive.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.set_regularizers(data)
+        model.train(data)
+        gamma = model.get_gamma(data)
+        embeddings = model.get_session_embeddings()
     """
 
     config_type = Config

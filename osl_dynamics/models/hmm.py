@@ -1,15 +1,35 @@
-"""Hidden Markov Model (HMM) with a Multivariate Normal observation model.
+r"""Hidden Markov Model (HMM) with a Multivariate Normal observation model.
 
-See the :doc:`documentation </user_guide/models/hmm>` for a description of this model.
+The HMM describes a time series as a sequence of visits to a small number of
+hidden states. One state is active at each time point and each state has a
+mean and covariance, which describe the data while the state is active:
+
+.. math::
+    p(x_t | s_t = k) = \mathcal{N}(m_k, C_k).
+
+A transition probability matrix governs the order of the states: the
+probability of the next state depends only on the current state.
+
+Training infers the probability of each state at each time point
+(:meth:`~osl_dynamics.models.hmm.Model.get_gamma`) and learns the state means
+and covariances and the transition probability matrix. For each batch of
+sequences, the Baum-Welch algorithm calculates the posterior of the states,
+the means and covariances take a gradient step and the transition
+probability matrix is updated with an exponential moving average.
+
+See the :doc:`documentation </user_guide/models/hmm>` for a full description
+of this model.
 
 References
 ----------
-- D. Vidaurre, et al., "Spectrally resolved fast transient brain states in
-  electrophysiological data". `Neuroimage 126, 81-95 (2016)
+- D Vidaurre, et al., Spectrally resolved fast transient brain states in
+  electrophysiological data. `NeuroImage, 2016
   <https://www.sciencedirect.com/science/article/pii/S1053811915010691>`_.
-- D. Vidaurre, et al., "Discovering dynamic brain networks from big data in
-  rest and task". `Neuroimage 180, 646-656 (2018)
+- D Vidaurre, et al., Discovering dynamic brain networks from big data in
+  rest and task. `NeuroImage, 2018
   <https://www.sciencedirect.com/science/article/pii/S1053811917305487>`_.
+- C Gohil, et al., osl-dynamics, a toolbox for modeling fast dynamic brain
+  activity. `eLife, 2024 <https://elifesciences.org/articles/91949>`_.
 """
 
 from dataclasses import dataclass
@@ -91,11 +111,23 @@ class KerasModel(MarkovKerasModelBase):
 
 
 class Model(MVNMixin, MarkovModelBase):
-    """HMM.
+    """Hidden Markov Model with a multivariate normal observation model.
+
+    See :mod:`osl_dynamics.models.hmm` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.hmm.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        gamma = model.get_gamma(data)
+        means, covariances = model.get_observation_model_parameters()
     """
 
     config_type = Config

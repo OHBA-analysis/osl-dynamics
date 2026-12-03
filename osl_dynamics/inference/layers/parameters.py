@@ -69,11 +69,33 @@ class ParameterLayer(layers.Layer):
         self.built = True
 
     def transform(self, kernel: tf.Tensor) -> tf.Tensor:
-        """Calculate the value of the parameter from the kernel."""
+        """Calculate the value of the parameter from the kernel.
+
+        Parameters
+        ----------
+        kernel : tf.Tensor
+            Trainable tensor of the layer.
+
+        Returns
+        -------
+        value : tf.Tensor
+            Value of the parameter.
+        """
         return kernel
 
     def inverse_transform(self, value: np.ndarray) -> np.ndarray:
-        """Calculate the kernel from the value of the parameter."""
+        """Calculate the kernel from the value of the parameter.
+
+        Parameters
+        ----------
+        value : np.ndarray
+            Value of the parameter.
+
+        Returns
+        -------
+        kernel : np.ndarray
+            Kernel that gives the value.
+        """
         return value
 
     def _prepare(self, value: np.ndarray) -> np.ndarray:
@@ -105,7 +127,13 @@ class ParameterLayer(layers.Layer):
         return self.initializer()
 
     def value(self) -> tf.Tensor:
-        """Value of the parameter."""
+        """Value of the parameter.
+
+        Returns
+        -------
+        value : tf.Tensor
+            Transform of the kernel.
+        """
         return self.transform(self.kernel)
 
     def assign(self, value: np.ndarray, update_initializer: bool = True) -> None:
@@ -128,7 +156,13 @@ class ParameterLayer(layers.Layer):
         self.kernel.assign(self._starting_kernel())
 
     def regularization(self) -> tf.Tensor:
-        """Regularization of the parameter."""
+        """Regularization of the parameter.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         if self.regularizer is None:
             return tf.constant(0.0)
         return self.regularizer(self.value())
@@ -371,7 +405,13 @@ class DiagonalMatricesLayer(ParameterLayer):
         return super()._prepare(value)
 
     def diagonals(self) -> tf.Tensor:
-        """Diagonals of the matrices. Shape is (n_matrices, n_rows)."""
+        """Diagonals of the matrices.
+
+        Returns
+        -------
+        diagonals : tf.Tensor
+            Shape is (n_matrices, n_rows).
+        """
         return ops.add_epsilon(self.bijector(self.kernel), self.epsilon)
 
     def transform(self, kernel: tf.Tensor) -> tf.Tensor:
@@ -450,14 +490,26 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
         self.built = True
 
     def oscillator_frequencies(self) -> tf.Tensor:
-        """Frequencies in Hz, clipped to between 1 Hz and the Nyquist
-        frequency. Shape is (n_matrices, 1)."""
+        """Frequencies of the oscillators.
+
+        Returns
+        -------
+        frequencies : tf.Tensor
+            Frequencies in Hz, clipped to between 1 Hz and the Nyquist frequency.
+            Shape is (n_matrices, 1).
+        """
         return tf.clip_by_value(
             self.frequencies.value(), 1, self.sampling_frequency / 2
         )
 
     def value(self) -> tf.Tensor:
-        """Covariance matrices. Shape is (n_matrices, n_lags, n_lags)."""
+        """Covariance matrices.
+
+        Returns
+        -------
+        covariances : tf.Tensor
+            Shape is (n_matrices, n_lags, n_lags).
+        """
         frequency = self.oscillator_frequencies()
         amplitude = self.amplitudes.value()
         variance = tf.nn.softplus(self.variances.value())
@@ -471,7 +523,13 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
         return ops.add_epsilon(covs, self.epsilon, diag=True)
 
     def regularization(self) -> tf.Tensor:
-        """No regularization."""
+        """No regularization.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return tf.constant(0.0)
 
 

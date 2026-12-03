@@ -1,4 +1,16 @@
-"""Hidden Markov Model (HMM) with a Poisson observation model."""
+r"""Hidden Markov Model (HMM) with a Poisson observation model.
+
+An :mod:`HMM <osl_dynamics.models.hmm>` for count data, e.g. the number of
+spikes in each time bin. Each state has a rate, :math:`\lambda_{kc}`, for
+each channel and the channels are independent given the state:
+
+.. math::
+    p(x_t | s_t = k) = \prod_c \mathrm{Poisson}(x_{tc} | \lambda_{kc}).
+
+The temporal model (a transition probability matrix) and the training are the
+same as the HMM's. The rates are returned by
+:meth:`~osl_dynamics.models.hmm_poisson.Model.get_rates`.
+"""
 
 from dataclasses import dataclass
 from typing import List
@@ -84,11 +96,23 @@ class KerasModel(MarkovKerasModelBase):
 
 
 class Model(MarkovModelBase):
-    """HMM-Poisson.
+    """Hidden Markov Model with a Poisson observation model.
+
+    See :mod:`osl_dynamics.models.hmm_poisson` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.hmm_poisson.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        gamma = model.get_gamma(data)
+        rates = model.get_rates()
     """
 
     config_type = Config
@@ -96,15 +120,35 @@ class Model(MarkovModelBase):
     _supports_random_state_time_course_initialization = True
 
     def get_log_rates(self) -> np.ndarray:
-        """Log-rates. Shape is (n_states, n_channels)."""
+        """Get the log-rates.
+
+        Returns
+        -------
+        log_rates : np.ndarray
+            Logarithm of the rate of each state and channel.
+            Shape is (n_states, n_channels).
+        """
         return self.keras_model.obs_model.log_rates.value().numpy()
 
     def get_rates(self) -> np.ndarray:
-        """Rates. Shape is (n_states, n_channels)."""
+        """Get the rates.
+
+        Returns
+        -------
+        rates : np.ndarray
+            Rate of each state and channel. Shape is (n_states, n_channels).
+        """
         return np.exp(self.get_log_rates())
 
     def get_observation_model_parameters(self) -> np.ndarray:
-        """Log-rates."""
+        """Get the log-rates.
+
+        Returns
+        -------
+        log_rates : np.ndarray
+            Logarithm of the rate of each state and channel.
+            Shape is (n_states, n_channels).
+        """
         return self.get_log_rates()
 
     def set_log_rates(

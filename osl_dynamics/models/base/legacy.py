@@ -87,7 +87,18 @@ SAVED_LAYERS = {
 
 
 def is_legacy(config_dict: dict) -> bool:
-    """Was the config saved with osl-dynamics 3.9 or earlier?"""
+    """Was the config saved with osl-dynamics 3.9 or earlier?
+
+    Parameters
+    ----------
+    config_dict : dict
+        Config loaded from :code:`config.yml`.
+
+    Returns
+    -------
+    legacy : bool
+        True if the config was saved with osl-dynamics 3.9 or earlier.
+    """
     return "loss_calc" in config_dict
 
 

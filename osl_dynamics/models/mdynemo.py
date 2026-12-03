@@ -1,6 +1,39 @@
-"""Multi-dynamic Network Modes (M-DyNeMo).
+r"""Multi-dynamic Network Modes (M-DyNeMo).
 
-See the :doc:`documentation </user_guide/models/mdynemo>` for a description of this model.
+M-DyNeMo extends :mod:`DyNeMo <osl_dynamics.models.dynemo>` with separate
+dynamics for power and functional connectivity (FC). The covariance at each
+time point is built from standard deviations (power) and correlations (FC),
+each a mixture of its own set of modes:
+
+.. math::
+    C_t = E_t R_t E_t, \quad
+    E_t = \sum_j \alpha_{jt} E_j, \quad
+    R_t = \sum_j \beta_{jt} R_j,
+
+where :math:`E_j` are diagonal matrices of standard deviations (the power
+modes) and :math:`R_j` are correlation matrices (the FC modes). The power
+mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients,
+:math:`\beta_{jt}`, have their own logits, so power and FC can change
+independently. The number of power modes (:code:`n_modes`) and FC modes
+(:code:`n_correlation_modes`) can be different.
+
+The temporal model and the training are the same as DyNeMo's: a model RNN
+predicts each logit from the previous logits of both sets and the model is
+trained with amortized variational inference. Both sets of mixing
+coefficients are returned by
+:meth:`~osl_dynamics.models.mdynemo.Model.get_alpha`.
+
+See the :doc:`documentation </user_guide/models/mdynemo>` for a full
+description of this model.
+
+References
+----------
+- R Huang, C Gohil, M W Woolrich, Evidence for transient, uncoupled power and
+  functional connectivity dynamics. `Human Brain Mapping, 2025
+  <https://doi.org/10.1002/hbm.70179>`_.
+- C Gohil, et al., Mixtures of large-scale dynamic functional brain network
+  modes. `NeuroImage, 2022
+  <https://doi.org/10.1016/j.neuroimage.2022.119595>`_.
 """
 
 import logging
@@ -250,11 +283,23 @@ class KerasModel(VariationalKerasModelBase):
 
 
 class Model(VariationalModelBase):
-    """M-DyNeMo.
+    """Multi-dynamic Network Modes.
+
+    See :mod:`osl_dynamics.models.mdynemo` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.mdynemo.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.train(data)
+        alpha, beta = model.get_alpha(data)
+        means, stds, corrs = model.get_observation_model_parameters()
     """
 
     config_type = Config
@@ -339,22 +384,53 @@ class Model(VariationalModelBase):
         return outputs["alpha"], outputs["beta"]
 
     def get_means(self) -> np.ndarray:
-        """Means. Shape is (n_modes, n_channels)."""
+        """Get the means.
+
+        Returns
+        -------
+        means : np.ndarray
+            Mean of each power mode. Shape is (n_modes, n_channels).
+        """
         return self.keras_model.obs_model.means.value().numpy()
 
     def get_standard_deviations(self) -> np.ndarray:
-        """Standard deviations (diagonal matrices).
-        Shape is (n_modes, n_channels, n_channels)."""
+        """Get the standard deviations.
+
+        Returns
+        -------
+        standard_deviations : np.ndarray
+            Standard deviations of each power mode (diagonal matrices).
+            Shape is (n_modes, n_channels, n_channels).
+        """
         return self.keras_model.obs_model.standard_deviations.value().numpy()
 
     def get_correlations(self) -> np.ndarray:
-        """Correlations. Shape is (n_correlation_modes, n_channels, n_channels)."""
+        """Get the correlations.
+
+        Returns
+        -------
+        correlations : np.ndarray
+            Correlation matrix of each FC mode.
+            Shape is (n_correlation_modes, n_channels, n_channels).
+        """
         return self.keras_model.obs_model.correlations.value().numpy()
 
     def get_observation_model_parameters(
         self,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Means, standard deviations and correlations."""
+        """Get the means, standard deviations and correlations.
+
+        Returns
+        -------
+        means : np.ndarray
+            Mean of each power mode. Shape is (n_modes, n_channels).
+        standard_deviations : np.ndarray
+            Standard deviations of each power mode (diagonal matrices).
+            Shape is (n_modes, n_channels, n_channels).
+        correlations : np.ndarray
+            Correlation matrix of each FC mode.
+            Shape is (n_correlation_modes, n_channels, n_channels).
+        """
         return self.get_means(), self.get_standard_deviations(), self.get_correlations()
 
     def set_means(self, means: np.ndarray, update_initializer: bool = True) -> None:

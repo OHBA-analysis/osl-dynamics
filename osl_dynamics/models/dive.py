@@ -1,6 +1,16 @@
-"""DyNeMo with Integrated Variability Estimation (DIVE).
+r"""DyNeMo with Integrated Variability Estimation (DIVE).
 
-DyNeMo with session-specific means and covariances.
+DIVE extends :mod:`DyNeMo <osl_dynamics.models.dynemo>` to model the
+variability between sessions, as :mod:`HIVE <osl_dynamics.models.hive>` does
+for the HMM. The mixing coefficients are inferred as in DyNeMo, but each
+session has its own mode means and covariances: the group-level ones plus a
+deviation, which is calculated from an embedding vector learned for each
+session (:meth:`~osl_dynamics.models.dive.Model.get_session_embeddings`).
+
+The data needs a session ID label and
+:meth:`~osl_dynamics.models.dive.Model.set_regularizers` must be called
+before training. See the :doc:`HIVE documentation </user_guide/models/hive>`
+for a description of the embeddings.
 """
 
 from dataclasses import dataclass
@@ -76,11 +86,24 @@ class KerasModel(dynemo.KerasModel):
 
 
 class Model(SessionMVNMixin, VariationalModelBase):
-    """DIVE.
+    """DyNeMo with Integrated Variability Estimation.
+
+    See :mod:`osl_dynamics.models.dive` for a description of the model.
 
     Parameters
     ----------
     config : osl_dynamics.models.dive.Config
+        Settings of the model.
+
+    Examples
+    --------
+    Train the model and get the inferred parameters::
+
+        model = Model(config)
+        model.set_regularizers(data)
+        model.train(data)
+        alpha = model.get_alpha(data)
+        embeddings = model.get_session_embeddings()
     """
 
     config_type = Config

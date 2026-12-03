@@ -110,7 +110,13 @@ class MVNLayer(layers.Layer):
         )
 
     def regularization(self) -> tf.Tensor:
-        """Regularization of the means and covariances."""
+        """Regularization of the means and covariances.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return self.means.regularization() + self.covariances.regularization()
 
 
@@ -277,7 +283,13 @@ class MultiDynamicMVNLayer(layers.Layer):
         return ops.mvn_log_prob(x, m, C)
 
     def regularization(self) -> tf.Tensor:
-        """Regularization of the means, standard deviations and correlations."""
+        """Regularization of the means, standard deviations and correlations.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return (
             self.means.regularization()
             + self.standard_deviations.regularization()
@@ -337,7 +349,13 @@ class PoissonLayer(layers.Layer):
         return tf.reduce_sum(poisson.log_prob(tf.expand_dims(x, axis=2)), axis=-1)
 
     def regularization(self) -> tf.Tensor:
-        """No regularization."""
+        """No regularization.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return tf.constant(0.0)
 
 
@@ -417,5 +435,11 @@ class DirichletLayer(layers.Layer):
         return tf.einsum("btc,kc->btk", mean_log_x, concentration - 1) + normalizer
 
     def regularization(self) -> tf.Tensor:
-        """No regularization."""
+        """No regularization.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return tf.constant(0.0)

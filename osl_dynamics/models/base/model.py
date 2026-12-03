@@ -144,7 +144,13 @@ class KerasModelBase(tf.keras.Model):
         return self.config.sequence_length
 
     def example_inputs(self) -> dict:
-        """Inputs for a batch with one sequence of zeros."""
+        """Inputs for a batch with one sequence of zeros.
+
+        Returns
+        -------
+        inputs : dict
+            Batch.
+        """
         shape = (1, self.input_sequence_length)
         inputs = {"data": tf.zeros(shape + (self.config.n_channels,))}
         if self.session_inputs:
@@ -156,11 +162,30 @@ class KerasModelBase(tf.keras.Model):
         self(self.example_inputs(), training=False)
 
     def regularization(self) -> tf.Tensor:
-        """Regularization added to the loss during training."""
+        """Regularization added to the loss during training.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         return self.obs_model.regularization()
 
     def anneal(self, kl_loss: tf.Tensor, training: bool) -> tf.Tensor:
-        """KL loss multiplied by the KL annealing factor during training."""
+        """KL loss multiplied by the KL annealing factor during training.
+
+        Parameters
+        ----------
+        kl_loss : tf.Tensor
+            KL loss.
+        training : bool
+            Is the model training? The KL loss is returned unchanged if not.
+
+        Returns
+        -------
+        kl_loss : tf.Tensor
+            KL loss used in the loss.
+        """
         if training:
             return kl_loss * self.kl_factor
         return kl_loss
@@ -184,6 +209,16 @@ class KerasModelBase(tf.keras.Model):
         A step whose loss or gradients contain a NaN or inf is skipped: the
         weights and optimizer are left as they were and the batch is left out
         of the losses reported for the epoch.
+
+        Parameters
+        ----------
+        data : dict
+            Batch.
+
+        Returns
+        -------
+        losses : dict
+            Average of each loss over the steps of the epoch so far.
         """
         context = tf.distribute.get_replica_context()
 
@@ -278,7 +313,13 @@ class KerasModelBase(tf.keras.Model):
                 _reset_layer(layer)
 
     def named_layers(self) -> Dict[str, tf.keras.layers.Layer]:
-        """Layers that are attributes of the Keras model, keyed by attribute name."""
+        """Layers that are attributes of the Keras model.
+
+        Returns
+        -------
+        layers : dict
+            Layers, keyed by attribute name.
+        """
         return {
             name: value
             for name, value in vars(self).items()
@@ -549,7 +590,14 @@ class ModelBase(InitializationMixin):
         Returns
         -------
         history : dict
-            Training history.
+            Training history: a list with the value in each epoch of
+            :code:`loss`, the terms of the loss (:code:`nll_loss`, and
+            :code:`kl_loss` for models with a KL loss),
+            :code:`learning_rate`, the other scheduled values
+            (:code:`ema_decay`, :code:`kl_factor` or
+            :code:`gumbel_temperature`, depending on the model) and
+            :code:`skipped_steps` (the number of training steps skipped
+            because of a NaN or inf).
         """
         self._check_fit_kwargs(schedule_kwargs)
         if epochs is None:
@@ -780,7 +828,13 @@ class ModelBase(InitializationMixin):
     # Weights and optimizer
 
     def get_weights(self) -> list:
-        """Values of all weights in the Keras model."""
+        """Get the values of all weights in the Keras model.
+
+        Returns
+        -------
+        weights : list of np.ndarray
+            Value of each weight, in the order of :code:`keras_model.weights`.
+        """
         return self.keras_model.get_weights()
 
     def set_weights(self, weights: list) -> None:

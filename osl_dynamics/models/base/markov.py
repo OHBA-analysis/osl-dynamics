@@ -209,11 +209,25 @@ class MarkovModelBase(ModelBase):
         return viterbi_path
 
     def get_trans_prob(self) -> np.ndarray:
-        """Transition probability matrix. Shape is (n_states, n_states)."""
+        """Get the transition probability matrix.
+
+        Returns
+        -------
+        trans_prob : np.ndarray
+            Element (i, j) is the probability of state j following state i.
+            Shape is (n_states, n_states).
+        """
         return self.keras_model.markov_chain.trans_prob.numpy()
 
     def get_initial_state_probs(self) -> np.ndarray:
-        """Initial state probabilities. Shape is (n_states,)."""
+        """Get the initial state probabilities.
+
+        Returns
+        -------
+        initial_state_probs : np.ndarray
+            Probability of each state at the start of a sequence.
+            Shape is (n_states,).
+        """
         return self.keras_model.markov_chain.initial_state_probs.numpy()
 
     def set_trans_prob(

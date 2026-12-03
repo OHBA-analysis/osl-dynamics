@@ -158,7 +158,13 @@ class MultiLayerPerceptronLayer(layers.Layer):
         return inputs
 
     def regularization(self) -> tf.Tensor:
-        """Regularization of the kernels and biases."""
+        """Regularization of the kernels and biases.
+
+        Returns
+        -------
+        regularization : tf.Tensor
+            Scalar.
+        """
         if self.regularizer is None or not self.dense_layers:
             return tf.constant(0.0)
         reg = 0.0
