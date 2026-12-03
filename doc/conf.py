@@ -45,7 +45,7 @@ MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 
 # Seconds after which the build is stopped with a traceback of every thread.
 # Read the Docs ends a build at its own time limit without showing any output.
-BUILD_TIME = 900
+BUILD_TIME = 1200
 
 sys.stdout.reconfigure(line_buffering=True)
 faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
@@ -55,7 +55,7 @@ faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
 OSL_FILES_URL = "https://github.com/OHBA-analysis/osl-files"
 
 # Seconds allowed for each git command that fetches the parcellation pages
-DOWNLOAD_TIME = 300
+DOWNLOAD_TIME = 120
 
 
 def fetch_parcellation_docs():
@@ -358,7 +358,7 @@ for folder in ["models", "parcellations"]:
 OSF_PROJECT = "by2tc"
 
 # Seconds allowed for downloading the OSF files for the tutorials
-OSF_DOWNLOAD_TIME = 600
+OSF_DOWNLOAD_TIME = 300
 
 
 def list_osf_files(url):
@@ -407,7 +407,7 @@ def download_osf_file(remote, urls, directory, deadline):
         try:
             if time.time() > deadline:
                 raise TimeoutError(f"not finished after {OSF_DOWNLOAD_TIME} seconds")
-            with urllib.request.urlopen(urls[remote], timeout=60) as response:
+            with urllib.request.urlopen(urls[remote], timeout=30) as response:
                 with open(partial, "wb") as file:
                     while chunk := response.read1(1 << 20):
                         if time.time() > deadline:
