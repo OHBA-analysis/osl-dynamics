@@ -20,7 +20,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.request
 import zipfile
@@ -44,21 +43,12 @@ MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 
 # -- Time limit ----------------------------------------------------------------
 
-# Seconds after which the build is stopped. Read the Docs ends a build at its
-# own time limit without showing any output.
-BUILD_TIME = 1080
+# Seconds after which the build is stopped with a traceback of every thread.
+# Read the Docs ends a build at its own time limit without showing any output.
+BUILD_TIME = 900
 
-
-def stop_build():
-    """Print where every thread is and end the build."""
-    sys.stdout.flush()
-    faulthandler.dump_traceback(all_threads=True)
-    os._exit(1)
-
-
-build_timer = threading.Timer(BUILD_TIME, stop_build)
-build_timer.daemon = True
-build_timer.start()
+sys.stdout.reconfigure(line_buffering=True)
+faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
 
 # -- Parcellation pages --------------------------------------------------------
 
