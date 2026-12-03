@@ -48,7 +48,21 @@ MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 BUILD_TIME = 1200
 
 sys.stdout.reconfigure(line_buffering=True)
-faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
+faulthandler.dump_traceback_later(BUILD_TIME)
+if os.name == "posix":
+    # A separate process kills the build after the traceback is printed
+    subprocess.Popen(
+        [
+            sys.executable,
+            str(Path(__file__).parent / "_ext" / "time_limit.py"),
+            str(os.getpid()),
+            str(BUILD_TIME + 10),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 # -- Parcellation pages --------------------------------------------------------
 
