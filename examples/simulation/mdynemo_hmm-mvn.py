@@ -2,6 +2,8 @@
 
 - Multi-dynamic version for dynemo_hmm-mvn.py
 - Should achieve a dice of ~0.99 for alpha and ~0.99 for beta.
+- About one run in four finds one mode fewer for alpha (dice of ~0.8),
+  rerun the script if this happens.
 """
 
 print("Setting up")

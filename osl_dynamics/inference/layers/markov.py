@@ -83,6 +83,11 @@ class MarkovChainLayer(layers.Layer):
 
         if initial_trans_prob is None:
             if trans_prob_prior is not None:
+                if np.any(prior.sum(axis=1) == 0):
+                    raise ValueError(
+                        "initial_trans_prob must be passed if a row of "
+                        "trans_prob_prior is zero."
+                    )
                 initial_trans_prob = prior / prior.sum(axis=1, keepdims=True)
             elif n_states == 1:
                 initial_trans_prob = np.ones((1, 1))
@@ -137,8 +142,11 @@ class MarkovChainLayer(layers.Layer):
         update_initializer : bool, optional
             Should :code:`reset` set the matrix to this value?
         """
-        if not isinstance(trans_prob, np.ndarray) or trans_prob.ndim != 2:
-            raise ValueError("trans_prob must be a 2D numpy array.")
+        trans_prob = np.asarray(trans_prob)
+        if trans_prob.shape != (self.n_states, self.n_states):
+            raise ValueError(
+                f"trans_prob shape must be ({self.n_states}, {self.n_states})."
+            )
         if not all(np.isclose(np.sum(trans_prob, axis=1), 1)):
             raise ValueError("rows of trans_prob must sum to one.")
         trans_prob = trans_prob.astype(np.float32)
@@ -295,8 +303,11 @@ class MarkovChainLayer(layers.Layer):
         -------
         expected_log_prior : float
         """
-        initial_state_probs = self.initial_state_probs.numpy()
-        trans_prob = self.trans_prob.numpy()
+        # The log implementation of the Baum-Welch algorithm gives a state or
+        # transition with zero probability a posterior of about eps
+        eps = np.finfo(np.float32).eps
+        initial_state_probs = np.maximum(self.initial_state_probs.numpy(), eps)
+        trans_prob = np.maximum(self.trans_prob.numpy(), eps)
         first_term = np.sum(
             xlogy(gamma[:, 0, :], initial_state_probs[None, ...]), axis=1
         )

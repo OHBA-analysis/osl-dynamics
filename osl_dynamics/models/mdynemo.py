@@ -79,8 +79,9 @@ class Config(ConfigBase, VariationalConfig, RNNConfig):
     correlations_regularizer : callable, optional
         Regularizer for the correlation matrices.
     pca_components : np.ndarray or str, optional
-        PCA components used to prepare the data. Defaults to the identity.
-        A str is a path to a :code:`.npy` file.
+        PCA components used to prepare the data. Shape must be
+        (n_channels, n_channels), i.e. PCA must keep every component.
+        Defaults to the identity. A str is a path to a :code:`.npy` file.
     """
 
     model_name: str = "M-DyNeMo"

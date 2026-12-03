@@ -427,7 +427,13 @@ def train_mdynemo(
     config_kwargs = override_dict_defaults(default_config_kwargs, config_kwargs)
     _logger.info(f"Using config_kwargs: {config_kwargs}")
     config = mdynemo.Config(**config_kwargs)
-    config.pca_components = data.pca_components
+    if getattr(data, "pca_components", None) is not None:
+        config.pca_components = data.pca_components
+    if config.pca_components.shape != (config.n_channels, config.n_channels):
+        raise ValueError(
+            "M-DyNeMo needs data prepared with PCA that keeps every component "
+            "(n_pca_components equal to the number of channels) or without PCA."
+        )
 
     # KMeans to initialize corrs
     _logger.info("Initializing corrs")
@@ -683,6 +689,9 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
     This function will create the following directory:
 
     - :code:`<output_dir>/inf_params`, which contains the inferred parameters.
+      For M-DyNeMo these are :code:`alp.pkl`, :code:`bet.pkl`,
+      :code:`means.npy`, :code:`stds.npy` and :code:`corrs.npy`, as saved by
+      :code:`train_mdynemo`.
 
     Parameters
     ----------
@@ -702,6 +711,16 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
 
     model_dir = output_dir + "/model"
     model = load(model_dir)
+
+    if model.config.model_name == "M-DyNeMo":
+        if not observation_model_only:
+            alpha, beta = model.get_alpha(data)
+            save(f"{inf_params_dir}/alp.pkl", alpha)
+            save(f"{inf_params_dir}/bet.pkl", beta)
+        save(f"{inf_params_dir}/means.npy", model.get_means())
+        save(f"{inf_params_dir}/stds.npy", model.get_standard_deviations())
+        save(f"{inf_params_dir}/corrs.npy", model.get_correlations())
+        return
 
     if observation_model_only:
         means = model.get_means()

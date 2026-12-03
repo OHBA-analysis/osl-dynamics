@@ -370,6 +370,12 @@ class ModelBase(InitializationMixin):
         self.config = config
         if config.multi_gpu:
             self.strategy = tf.distribute.MirroredStrategy()
+            n_replicas = self.strategy.num_replicas_in_sync
+            if config.batch_size % n_replicas != 0:
+                raise ValueError(
+                    f"batch_size ({config.batch_size}) must be a multiple of "
+                    f"the number of GPUs ({n_replicas}) when multi_gpu=True."
+                )
         else:
             self.strategy = tf.distribute.get_strategy()
         with self.strategy.scope():
@@ -587,9 +593,17 @@ class ModelBase(InitializationMixin):
             mode = "steps" if verbose == 1 else "epochs"
             fit_callbacks.insert(0, ProgressBarCallback(mode=mode))
 
+        # Without tf.data's read-ahead the number of times the dataset is
+        # shuffled doesn't depend on timing
+        repeated_dataset = dataset.repeat()
+        if not self.is_multi_gpu:
+            options = tf.data.Options()
+            options.experimental_optimization.inject_prefetch = False
+            repeated_dataset = repeated_dataset.with_options(options)
+
         try:
             history = self.keras_model.fit(
-                dataset.repeat(),
+                repeated_dataset,
                 epochs=epochs,
                 steps_per_epoch=steps_per_epoch,
                 callbacks=fit_callbacks,
@@ -600,6 +614,10 @@ class ModelBase(InitializationMixin):
             for callback in fit_callbacks:
                 if isinstance(callback, ProgressBarCallback):
                     callback.close()
+
+        if not self.is_multi_gpu:
+            # Start one more epoch, as the read-ahead did
+            next(iter(dataset), None)
 
         return {
             key: list(map(float, values)) for key, values in history.history.items()
@@ -727,6 +745,11 @@ class ModelBase(InitializationMixin):
 
         if isinstance(training_data, list):
             n_sessions = len(training_data)
+        elif isinstance(training_data, tf.data.Dataset):
+            raise ValueError(
+                "training_data must be a Data object or a list with one "
+                "dataset for each session."
+            )
         else:
             n_sessions = training_data.n_sessions
 
@@ -1119,7 +1142,8 @@ class ModelBase(InitializationMixin):
         config : dict
             Values used to create the config.
         version : str
-            Version of osl-dynamics used to save the config.
+            Version of osl-dynamics used to save the config. None if the
+            file does not contain the version.
         """
         with open(f"{dirname}/config.yml", "r") as file:
             text = file.read()

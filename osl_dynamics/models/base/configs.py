@@ -139,6 +139,12 @@ class ConfigBase:
         if self.loss_reduction not in ["mean", "sum"]:
             raise ValueError("loss_reduction must be 'mean' or 'sum'.")
 
+        if not isinstance(self.optimizer, str):
+            raise ValueError(
+                "optimizer must be the name of a Keras optimizer, e.g. 'adam'. "
+                "Use optimizer_kwargs for its settings."
+            )
+
         if self.optimizer_kwargs is not None and not isinstance(
             self.optimizer_kwargs, dict
         ):
@@ -160,6 +166,9 @@ class ConfigBase:
                 )
             if self.n_modes < 1:
                 raise ValueError("n_modes must be two or greater.")
+
+        if self.n_states is not None and self.n_states < 1:
+            raise ValueError("n_states must be one or greater.")
 
         if self.n_channels is None:
             raise ValueError("n_channels must be passed.")

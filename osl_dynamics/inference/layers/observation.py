@@ -182,7 +182,8 @@ class MultiDynamicMVNLayer(layers.Layer):
     correlations_regularizer : callable, optional
         Regularizer for the correlations.
     pca_components : np.ndarray, optional
-        PCA components. Defaults to the identity.
+        PCA components. Shape must be (n_channels, n_channels). Defaults to
+        the identity.
     """
 
     def __init__(
@@ -206,6 +207,15 @@ class MultiDynamicMVNLayer(layers.Layer):
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
+        if pca_components is None:
+            pca_components = np.eye(n_channels)
+        if np.shape(pca_components) != (n_channels, n_channels):
+            raise ValueError(
+                f"pca_components must have shape ({n_channels}, {n_channels}), "
+                f"got {np.shape(pca_components)}. PCA must keep every component "
+                "(n_pca_components=n_channels)."
+            )
+        self.pca_components = tf.constant(pca_components, dtype=tf.float32)
         self.means = VectorsLayer(
             n_modes,
             n_channels,
@@ -232,9 +242,6 @@ class MultiDynamicMVNLayer(layers.Layer):
             regularizer=correlations_regularizer,
             name="correlations",
         )
-        if pca_components is None:
-            pca_components = np.eye(n_channels)
-        self.pca_components = tf.constant(pca_components, dtype=tf.float32)
         self.built = True
 
     def log_likelihood(

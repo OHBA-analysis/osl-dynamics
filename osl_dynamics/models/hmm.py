@@ -131,10 +131,12 @@ class Model(MVNMixin, MarkovModelBase):
         Returns
         -------
         means : np.ndarray
-            Session-specific means. Shape is (n_sessions, n_states, n_channels).
+            Session-specific means. Shape is (n_sessions, n_states, n_channels),
+            or (n_states, n_channels) for one session.
         covariances : np.ndarray
             Session-specific covariances.
-            Shape is (n_sessions, n_states, n_channels, n_channels).
+            Shape is (n_sessions, n_states, n_channels, n_channels), or
+            (n_states, n_channels, n_channels) for one session.
             When ``config.diagonal_covariances=True``, the matrices are
             diagonal (zeros off-diagonal) and encode per-channel variances only.
         """

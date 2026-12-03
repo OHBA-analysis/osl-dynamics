@@ -278,6 +278,12 @@ class SessionMVNMixin(MVNMixin):
 
         def set_magnitude(deviation_layer, static_deviation):
             mean = np.mean(static_deviation, axis=1)
+            if np.any(mean == 0):
+                raise ValueError(
+                    "The deviation parameters can't be set from the data: "
+                    "a session does not deviate from the average over "
+                    "sessions (there must be more than one session)."
+                )
             var = mean / 5
             concentration = tfp.math.softplus_inverse(np.square(mean) / var)
             rate = tfp.math.softplus_inverse(mean / var)

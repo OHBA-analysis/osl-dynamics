@@ -1,7 +1,8 @@
 """Example script for running DyNeStE on simulated HMM-MVN data.
 
-This script should take less than a couple minutes to run and
-achieve a dice coefficient of ~0.99.
+This script should take a few minutes to run and achieve a dice
+coefficient of ~0.99. About one run in four finds one state fewer
+(dice of ~0.8), rerun the script if this happens.
 """
 
 import os
