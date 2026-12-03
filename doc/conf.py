@@ -10,6 +10,7 @@
 
 import ast
 import atexit
+import faulthandler
 import importlib
 import inspect
 import json
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
@@ -39,6 +41,24 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 # sphinx-llm builds the Markdown pages with a second sphinx-build after the HTML
 # build. It uses the parcellation pages and tutorial outputs of the HTML build.
 MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
+
+# -- Time limit ----------------------------------------------------------------
+
+# Seconds after which the build is stopped. Read the Docs ends a build at its
+# own time limit without showing any output.
+BUILD_TIME = 1080
+
+
+def stop_build():
+    """Print where every thread is and end the build."""
+    sys.stdout.flush()
+    faulthandler.dump_traceback(all_threads=True)
+    os._exit(1)
+
+
+build_timer = threading.Timer(BUILD_TIME, stop_build)
+build_timer.daemon = True
+build_timer.start()
 
 # -- Parcellation pages --------------------------------------------------------
 
