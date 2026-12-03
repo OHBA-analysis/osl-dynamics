@@ -1,8 +1,9 @@
 """Example script for running DyNeStE on simulated HMM-MVN data.
 
-This script should take a few minutes to run and achieve a dice
-coefficient of ~0.99. About one run in four finds one state fewer
-(dice of ~0.8), rerun the script if this happens.
+This script should take about ten minutes to run and achieve a dice
+coefficient of ~0.99. The model is trained three times and the run with
+the lowest free energy is kept (about one training in four finds one
+state fewer, which gives a dice of ~0.8).
 """
 
 import os
@@ -73,11 +74,14 @@ model.set_regularizers(data)
 
 # %% Train model
 
-# Initialization
-init_history = model.random_subset_initialization(data, n_init=5, n_epochs=1, take=1)
-
-# Full training
-history = model.fit(data)
+# Initialize and train three times, keeping the run with the lowest free
+# energy. Each run is saved with its training history in results/runs.
+model.train(
+    data,
+    best_of=3,
+    save_dir=f"{results_dir}/runs",
+    init_kwargs={"method": "random_subset", "n_init": 5, "n_epochs": 1, "take": 1},
+)
 
 # Save model
 model_dir = f"{results_dir}/model"
@@ -86,11 +90,6 @@ model.save(model_dir)
 # Calculate the free energy
 free_energy = model.free_energy(data)
 print("Free energy", free_energy)
-history["free_energy"] = free_energy
-
-# Save training history and free energy
-pickle.dump(init_history, open(f"{model_dir}/init_history.pkl", "wb"))
-pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 
 # %% Get inferred parameters
 

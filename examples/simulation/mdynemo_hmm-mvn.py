@@ -2,8 +2,9 @@
 
 - Multi-dynamic version for dynemo_hmm-mvn.py
 - Should achieve a dice of ~0.99 for alpha and ~0.99 for beta.
-- About one run in four finds one mode fewer for alpha (dice of ~0.8),
-  rerun the script if this happens.
+- The model is trained three times and the run with the lowest free energy
+  is kept (about one training in four finds one mode fewer for alpha, which
+  gives a dice of ~0.8).
 """
 
 print("Setting up")
@@ -66,7 +67,7 @@ model.summary()
 model.set_regularizers(training_data)
 
 print("Training model")
-history = model.fit(training_data)
+model.train(training_data, best_of=3)
 
 # Free energy = Log Likelihood - KL Divergence
 free_energy = model.free_energy(training_data)
