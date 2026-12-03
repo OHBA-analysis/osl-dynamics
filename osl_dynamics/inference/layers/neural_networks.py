@@ -137,6 +137,8 @@ class MultiLayerPerceptronLayer(layers.Layer):
             "layer": layers.LayerNormalization,
             "batch": layers.BatchNormalization,
         }
+        if normalization is not None and normalization not in normalizations:
+            raise NotImplementedError(normalization)
         self.regularizer = tf.keras.regularizers.get(regularizer)
         self.regularizer_factor = regularizer_factor
         self.dense_layers = []

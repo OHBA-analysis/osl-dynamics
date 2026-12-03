@@ -137,11 +137,11 @@ class KerasModel(VariationalKerasModelBase):
             bidirectional=True,
             name="inference_rnn",
         )
-        self.obs_model = MVNLayer(
-            config.n_states, **config.mvn_kwargs(), name="obs_model"
-        )
         self.model_rnn = RNNLayer(
             **config.rnn_kwargs("model"), outputs=logits, name="model_rnn"
+        )
+        self.obs_model = MVNLayer(
+            config.n_states, **config.mvn_kwargs(), name="obs_model"
         )
         self.gumbel_temperature = self.add_weight(
             name="gumbel_temperature",
@@ -233,6 +233,12 @@ class Model(MVNMixin, VariationalModelBase):
                 ),
             )
         return values
+
+    def _restore_initialization(self, weights: list, setup: Optional[Callable]) -> None:
+        super()._restore_initialization(weights, setup)
+        self.keras_model.gumbel_temperature.assign(
+            self.config.initial_gumbel_temperature
+        )
 
     def sample_alpha(
         self, n_samples: int, states: Optional[np.ndarray] = None

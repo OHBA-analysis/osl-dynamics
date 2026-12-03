@@ -89,7 +89,7 @@ where ``data`` is a :class:`~osl_dynamics.data.Data` object.
 Post-hoc Analysis
 -----------------
 
-:meth:`model.get_alpha <osl_dynamics.models.base.VariationalModelBase.get_alpha>` returns both sets of mixing coefficients: the power mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients, :math:`\beta_{jt}`. Each set can be analyzed in the same way as the :doc:`DyNeMo <dynemo>` mixing coefficients:
+:meth:`model.get_alpha <osl_dynamics.models.mdynemo.Model.get_alpha>` returns both sets of mixing coefficients: the power mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients, :math:`\beta_{jt}`. Each set can be analyzed in the same way as the :doc:`DyNeMo <dynemo>` mixing coefficients:
 
 - **Re-weighting** with :func:`~osl_dynamics.inference.modes.reweight_mtc`, which accounts for the size of each mode's covariance or correlations.
 - **Summary statistics**, e.g. the mean, standard deviation or kurtosis of the mixing coefficients, or the HMM summary statistics after binarizing them with :func:`~osl_dynamics.inference.modes.gmm_time_courses`.

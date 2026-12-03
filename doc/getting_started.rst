@@ -78,7 +78,7 @@ Using the Config API
 
 For a more streamlined approach, you can use the Config API with a YAML config::
 
-    from osl_dynamics.config_api import run_pipeline
+    from osl_dynamics import run_pipeline
 
     config = """
         load_data:

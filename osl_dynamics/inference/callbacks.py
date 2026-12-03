@@ -55,15 +55,19 @@ class DiceCoefficientCallback(callbacks.Callback):
             raise ValueError("Mismatch between the number of names and time courses.")
         self.names = names
         self.n_modes = ground_truth_time_course.shape[-1]
+        self.keys = None
 
     def on_epoch_end(self, epoch: int, logs: Optional[Dict] = None) -> None:
         time_courses = {}
         for batch in self.prediction_dataset:
-            outputs = self.model(batch, training=False)
-            for key in ["gamma", "alpha", "beta"]:
-                if key in outputs:
-                    value = np.concatenate(np.asarray(outputs[key]))
-                    time_courses.setdefault(key, []).append(value)
+            if self.keys is None:
+                outputs = self.model(batch, training=False)
+                self.keys = tuple(
+                    key for key in ["gamma", "alpha", "beta"] if key in outputs
+                )
+            outputs = self.model.infer(batch, self.keys)
+            for key in self.keys:
+                time_courses.setdefault(key, []).append(np.concatenate(outputs[key]))
         tc = [np.concatenate(values) for values in time_courses.values()]
 
         if len(tc) != self.n_time_courses:

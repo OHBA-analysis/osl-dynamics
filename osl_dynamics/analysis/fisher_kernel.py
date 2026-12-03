@@ -176,7 +176,7 @@ class FisherKernel:
         """Trainable variables of the generative model.
 
         These are the variables of the observation model and, for DyNeMo and
-        M-DyNeMo, the model network and the temperature of alpha.
+        M-DyNeMo, the model network (and the temperature of alpha for DyNeMo).
         """
         keras_model = self.model.keras_model
         layers = [keras_model.obs_model]

@@ -29,11 +29,18 @@ RENAMED_FIELDS = {
 
 # Old part of a config field name -> new part
 RENAMED_FIELD_PARTS = {
-    r"\bgs_": "gumbel_",
+    r"(^|_)gs_": r"\1gumbel_",
     r"^dev_": "deviation_",
     r"stds": "standard_deviations",
     r"corrs": "correlations",
 }
+
+# Settings that SC-DyNeMo accepted and ignored
+IGNORED_SCDYNEMO_FIELDS = [
+    "initial_covariances",
+    "covariances_regularizer",
+    "diagonal_covariances",
+]
 
 # Name of a saved layer -> attribute of the Keras model that holds its
 # weights. {} is 'means' or 'covs' (old) and 'means' or 'covariances' (new).
@@ -106,6 +113,12 @@ def convert_config(config_dict: dict, fields: list) -> dict:
             name = re.sub(old, new, name)
         if name in fields:
             converted[name] = value
+    if converted.get("model_name") == "SC-DyNeMo":
+        for name in IGNORED_SCDYNEMO_FIELDS:
+            converted.pop(name, None)
+    if converted.get("init_method") == "multistart":
+        converted["init_method"] = "random_subset"
+        converted["init_take"] = 1
     return converted
 
 
@@ -136,20 +149,34 @@ def load_weights(keras_model: tf.keras.Model, filepath: str) -> None:
         saved = {}
         for path, group in _groups(file["layers"]).items():
             if path.endswith("/vars") and _arrays(group.parent):
-                saved.setdefault(group.attrs["name"], group.parent)
+                saved.setdefault(_name(group), group.parent)
 
         not_loaded = set(_arrays(file["layers"]))
+        loaded = set()
         for name, target in targets.items():
             if isinstance(target, str):
                 target = _get(keras_model, target)
             if name in saved and target is not None:
                 _load(target, saved[name])
                 not_loaded -= set(_arrays(saved[name]))
+                loaded |= {id(variable) for variable in _variables(target)}
+
+        # Every weight of the layers above must have been in the file
+        missing = [
+            variable.path
+            for name, target in targets.items()
+            for variable in _variables(
+                _get(keras_model, target) if isinstance(target, str) else target
+            )
+            if id(variable) not in loaded
+        ]
+        if missing:
+            raise ValueError(f"{filepath} does not contain the weights {missing}.")
 
         # The only other weights are the annealing factors and softmax
         # temperatures of one
         for path in sorted(not_loaded):
-            name = file["layers"][path.split("/")[2]]["vars"].attrs["name"]
+            name = _name(file["layers"][path.split("/")[2]]["vars"])
             if name in ("kl_loss", "means_dev_mag", "covs_dev_mag"):
                 continue
             if name in ("alpha", "beta") and file[path][()] == 1:
@@ -175,6 +202,27 @@ def _get(keras_model: tf.keras.Model, path: str):
         if obj is None:
             return None
     return obj
+
+
+def _variables(target) -> list:
+    """Variables of a variable, a layer or a list of layers (or None)."""
+    if target is None:
+        return []
+    if isinstance(target, list):
+        return [variable for layer in target for variable in layer.weights]
+    if isinstance(target, tf.keras.layers.Layer):
+        return list(target.weights)
+    return [target]
+
+
+def _name(group: h5py.Group) -> str:
+    """Name of the layer whose weights are saved in a group."""
+    if "name" not in group.attrs:
+        raise ValueError(
+            f"{group.file.filename} does not contain the names of the layers "
+            "and can't be loaded."
+        )
+    return group.attrs["name"]
 
 
 def _groups(group: h5py.Group) -> dict:

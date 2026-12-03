@@ -226,6 +226,9 @@ class MarkovConfig:
             ):
                 raise ValueError("initial_trans_prob must be a 2D numpy array.")
 
+            if np.any(self.initial_trans_prob < 0):
+                raise ValueError("initial_trans_prob can't be negative.")
+
             if not all(np.isclose(np.sum(self.initial_trans_prob, axis=1), 1)):
                 raise ValueError("rows of initial_trans_prob must sum to one.")
 
@@ -242,6 +245,9 @@ class MarkovConfig:
                 or self.initial_state_probs.ndim != 1
             ):
                 raise ValueError("initial_state_probs must be a 1D numpy array.")
+
+            if np.any(self.initial_state_probs < 0):
+                raise ValueError("initial_state_probs can't be negative.")
 
             if not np.isclose(np.sum(self.initial_state_probs), 1):
                 raise ValueError("initial_state_probs must sum to one.")

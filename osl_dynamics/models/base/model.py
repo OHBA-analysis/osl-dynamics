@@ -426,7 +426,7 @@ class ModelBase(InitializationMixin):
     ) -> Tuple[tf.Variable, Callable]:
         """Schedule for the learning rate, which decays from epoch
         :code:`start`. The arguments default to the config."""
-        initial = learning_rate or self.config.learning_rate
+        initial = self.config.learning_rate if learning_rate is None else learning_rate
         decay = (
             self.config.learning_rate_decay
             if learning_rate_decay is None
@@ -447,11 +447,13 @@ class ModelBase(InitializationMixin):
             kl_annealing = config.kl_annealing
         if not kl_annealing:
             return 0
-        n_epochs = n_kl_annealing_epochs or config.n_kl_annealing_epochs
+        n_epochs = n_kl_annealing_epochs
+        if n_epochs is None:
+            n_epochs = config.n_kl_annealing_epochs
         if n_epochs is None or config.kl_annealing_curve is None:
             raise ValueError(
-                "kl_annealing_curve and n_kl_annealing_epochs must be passed "
-                "to use KL annealing."
+                "KL annealing needs kl_annealing_curve in the config and "
+                "n_kl_annealing_epochs (in the config or passed to fit)."
             )
         return n_epochs
 
@@ -472,17 +474,20 @@ class ModelBase(InitializationMixin):
 
         return self.keras_model.kl_factor, factor
 
-    def _check_fit_kwargs(self, kwargs: dict) -> None:
+    def _check_fit_kwargs(self, kwargs: dict, method: str = "fit") -> None:
         """Raise an error for keyword arguments that :code:`fit` does not take."""
         options = set(inspect.signature(self.fit).parameters)
         options |= set(inspect.signature(self._schedules).parameters)
-        options -= {"schedule_kwargs"}
+        options -= {"training_data", "schedule_kwargs"}
         unexpected = sorted(set(kwargs) - options)
         if unexpected:
-            raise TypeError(
-                f"fit got unexpected keyword arguments: {unexpected}. "
-                f"Options are: {sorted(options)}."
+            message = (
+                f"{method} got unexpected keyword arguments: {unexpected}. "
+                f"Keyword arguments for fit are: {sorted(options)}."
             )
+            if method == "train":
+                message += " Pass options for the initialization in init_kwargs."
+            raise TypeError(message)
 
     def fit(
         self,
@@ -541,7 +546,8 @@ class ModelBase(InitializationMixin):
             Training history.
         """
         self._check_fit_kwargs(schedule_kwargs)
-        epochs = epochs or self.config.n_epochs
+        if epochs is None:
+            epochs = self.config.n_epochs
         dataset = self.make_dataset(training_data, shuffle=True, concatenate=True)
         steps_per_epoch = dtf.get_n_batches(dataset)
 
@@ -628,7 +634,7 @@ class ModelBase(InitializationMixin):
             :code:`checkpoint_freq` and :code:`checkpoint_dir`) are also
             passed to :code:`initialization`.
         """
-        self._check_fit_kwargs(kwargs)
+        self._check_fit_kwargs(kwargs, method="train")
         best_of = best_of or self.config.best_of
         init_kwargs = {
             **{k: v for k, v in kwargs.items() if k not in _FIT_ONLY_KWARGS},
@@ -1016,6 +1022,8 @@ class ModelBase(InitializationMixin):
             for batch in batches:
                 for key, value in self.keras_model.infer(batch, keys).items():
                     session[key].append(value)
+            if not any(session.values()):
+                raise ValueError("A session contains no complete sequence.")
             for key in keys:
                 value = np.concatenate(session[key])
                 if remove_edge_effects:

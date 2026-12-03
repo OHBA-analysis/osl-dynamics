@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -43,6 +44,9 @@ MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 
 OSL_FILES_URL = "https://github.com/OHBA-analysis/osl-files"
 
+# Seconds allowed for each git command that fetches the parcellation pages
+DOWNLOAD_TIME = 300
+
 
 def fetch_parcellation_docs():
     """Copy the parcellation pages from osl-files into doc/user_guide/parcellations.
@@ -60,10 +64,12 @@ def fetch_parcellation_docs():
                 "--sparse", OSL_FILES_URL, clone,
             ],
             check=True,
+            timeout=DOWNLOAD_TIME,
         )
         subprocess.run(
             ["git", "-C", clone, "sparse-checkout", "set", "docs/parcellations"],
             check=True,
+            timeout=DOWNLOAD_TIME,
         )
         shutil.rmtree(destination, ignore_errors=True)
         shutil.copytree(Path(clone) / "docs" / "parcellations", destination)
@@ -110,6 +116,8 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable", None),
     "scipy": ("https://docs.scipy.org/doc/scipy", None),
 }
+# Seconds to wait for each inventory (links to it are not resolved if it fails)
+intersphinx_timeout = 30
 
 extensions = [
     "sphinx.ext.intersphinx",
@@ -391,12 +399,15 @@ def download_osf_file(remote, urls, directory, deadline):
                 raise TimeoutError(f"not finished after {OSF_DOWNLOAD_TIME} seconds")
             with urllib.request.urlopen(urls[remote], timeout=60) as response:
                 with open(partial, "wb") as file:
-                    while chunk := response.read(1 << 20):
+                    while chunk := response.read1(1 << 20):
                         if time.time() > deadline:
                             raise TimeoutError(
                                 f"not finished after {OSF_DOWNLOAD_TIME} seconds"
                             )
                         file.write(chunk)
+            # A download that ends early is not a complete zip file
+            if not zipfile.is_zipfile(partial):
+                raise OSError("incomplete download")
             partial.rename(cached)
             return time.time() - start
         except Exception:

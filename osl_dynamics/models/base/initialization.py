@@ -542,6 +542,12 @@ class InitializationMixin:
         _logger.info("Single subject initialization")
         datasets = self.make_dataset(training_data, shuffle=True)
 
+        if n_init > len(datasets):
+            raise ValueError(
+                f"n_init ({n_init}) can't be greater than the number of "
+                f"sessions in the training data ({len(datasets)})."
+            )
+
         # Pick n_init subjects at random
         subjects = np.random.choice(len(datasets), n_init, replace=False)
         candidates = [(f"subject {s}", datasets[s], None) for s in subjects]

@@ -113,7 +113,7 @@ model.summary()
 # To make the initialization and training reproducible, set the random seed before building the model with `osl_dynamics.utils.set_random_seed(seed)`.
 
 #%%
-# The `init_history` variable is `dict` that contains the training history (`rho`, `learning_rate`, `loss`) for the best initialization.
+# The `init_history` variable is `dict` that contains the training history (e.g. `loss`, `nll_loss`, `learning_rate`, `ema_decay`) for the best initialization.
 #
 # **Full training**
 #

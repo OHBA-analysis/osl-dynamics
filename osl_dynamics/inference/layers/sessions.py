@@ -58,6 +58,8 @@ class EmbeddingLayer(layers.Layer):
             return embeddings
         if not np.allclose(np.linalg.norm(embeddings, axis=-1), 1, atol=1e-4):
             raise ValueError("The embeddings must have unit norm.")
+        if np.any(np.isclose(embeddings[..., -1], 1)):
+            raise ValueError("The last element of an embedding can't be one.")
         return embeddings[..., :-1] / (1 - embeddings[..., -1:])
 
     def call(self, inputs: tf.Tensor) -> tf.Tensor:
@@ -127,10 +129,6 @@ class SessionDeviationLayer(layers.Layer):
             regularizer_factor=regularizer_factor,
             name="decoder",
         )
-        self.map = layers.Dense(n_features, name="map")
-        self.map_normalization = layers.LayerNormalization(
-            axis=-1, scale=False, name="map_normalization"
-        )
         shape = (n_sessions, n_states, 1)
 
         def initializer(value):
@@ -143,6 +141,10 @@ class SessionDeviationLayer(layers.Layer):
         )
         self.magnitude_rate = ParameterLayer(
             shape, initializer(5.0), name=f"{self.name}_magnitude_rate"
+        )
+        self.map = layers.Dense(n_features, name="map")
+        self.map_normalization = layers.LayerNormalization(
+            axis=-1, scale=False, name="map_normalization"
         )
         self.prior_rate = layers.Dense(1, activation="softplus", name="prior_rate")
 
@@ -349,7 +351,9 @@ class SessionMVNLayer(layers.Layer):
         self.static_loss_scale_set = True
 
     def session_parameters(
-        self, training: Optional[bool] = None
+        self,
+        training: Optional[bool] = None,
+        session_id: Optional[tf.Tensor] = None,
     ) -> Tuple[tf.Tensor, tf.Tensor, tf.Tensor]:
         """Session-specific means and covariances.
 
@@ -357,13 +361,16 @@ class SessionMVNLayer(layers.Layer):
         ----------
         training : bool, optional
             Training mode (for dropout).
+        session_id : tf.Tensor, optional
+            Sessions to return the parameters of. Shape is (n,). Defaults
+            to all sessions.
 
         Returns
         -------
         means : tf.Tensor
-            Shape is (n_sessions, n_states, n_channels).
+            Shape is (n, n_states, n_channels).
         covariances : tf.Tensor
-            Shape is (n_sessions, n_states, n_channels, n_channels).
+            Shape is (n, n_states, n_channels, n_channels).
         kl : tf.Tensor
             KL divergence of the deviation magnitudes of the means and
             covariances (if they are learned), multiplied by
@@ -396,6 +403,10 @@ class SessionMVNLayer(layers.Layer):
                 flattened, embeddings, training=training
             )
             kl.append(covariances_kl)
+
+        if session_id is not None:
+            means_deviations = tf.gather(means_deviations, session_id)
+            covariances_deviations = tf.gather(covariances_deviations, session_id)
 
         means = group_means[tf.newaxis] + means_deviations
         covariances = ops.add_epsilon(
@@ -438,11 +449,10 @@ class SessionMVNLayer(layers.Layer):
         """
         if "session_id" not in inputs:
             raise ValueError(
-                "The data must have a session_id label, see " "Data.add_session_labels."
+                "The data must have a session_id label, see Data.add_session_labels."
             )
-        means, covariances, kl = self.session_parameters(training=training)
         session_id = tf.cast(inputs["session_id"][:, 0], tf.int32)
-        return tf.gather(means, session_id), tf.gather(covariances, session_id), kl
+        return self.session_parameters(training=training, session_id=session_id)
 
     def regularization(self) -> tf.Tensor:
         """Regularization of the group parameters and the deviation decoders."""

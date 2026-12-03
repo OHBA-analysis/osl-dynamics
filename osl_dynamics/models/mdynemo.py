@@ -159,15 +159,17 @@ class KerasModel(VariationalKerasModelBase):
         super().__init__(config)
         n_modes = config.n_modes
         n_correlation_modes = config.n_correlation_modes
-        normals = {
+        power = {
             "power_mu": (n_modes, None),
             "power_sigma": (n_modes, "softplus"),
+        }
+        fc = {
             "fc_mu": (n_correlation_modes, None),
             "fc_sigma": (n_correlation_modes, "softplus"),
         }
         self.inference_rnn = RNNLayer(
             **config.rnn_kwargs("inference"),
-            outputs=normals,
+            outputs={**fc, **power},
             bidirectional=True,
             input_dropout=config.inference_dropout,
             name="inference_rnn",
@@ -192,7 +194,7 @@ class KerasModel(VariationalKerasModelBase):
         )
         self.model_rnn = RNNLayer(
             **config.rnn_kwargs("model"),
-            outputs=normals,
+            outputs={**power, **fc},
             input_dropout=config.model_dropout,
             name="model_rnn",
         )
@@ -205,12 +207,12 @@ class KerasModel(VariationalKerasModelBase):
         # Posterior of theta
         posterior = self.inference_rnn(x, training=training)
         if training:
+            fc_theta = ops.sample_normal(
+                posterior["fc_mu"], ops.add_epsilon(posterior["fc_sigma"], epsilon)
+            )
             power_theta = ops.sample_normal(
                 posterior["power_mu"],
                 ops.add_epsilon(posterior["power_sigma"], epsilon),
-            )
-            fc_theta = ops.sample_normal(
-                posterior["fc_mu"], ops.add_epsilon(posterior["fc_sigma"], epsilon)
             )
         else:
             power_theta = posterior["power_mu"]

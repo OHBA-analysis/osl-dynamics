@@ -97,13 +97,13 @@ class KerasModel(VariationalKerasModelBase):
             learn=config.learn_alpha_temperature,
             name="alpha_temperature",
         )
-        self.obs_model = self.make_obs_model()
         self.model_rnn = RNNLayer(
             **config.rnn_kwargs("model"),
             outputs=normal,
             input_dropout=config.model_dropout,
             name="model_rnn",
         )
+        self.obs_model = self.make_obs_model()
 
     def make_obs_model(self) -> MixtureMVNLayer:
         """Observation model."""

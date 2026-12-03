@@ -207,16 +207,39 @@ class SessionMVNMixin(MVNMixin):
         return self.keras_model.obs_model.session_embeddings().numpy()
 
     def set_embeddings(self, embeddings: dict) -> None:
-        """Set the embeddings of categorical session labels and reset the model.
+        """Set the embeddings of session labels and reset the model.
 
         Parameters
         ----------
         embeddings : dict
-            Embedding of each category (n_classes, embeddings_dim) for each
-            label name.
+            Embedding weights for each label name, as returned by
+            :code:`get_label_embeddings`: the embedding of each category
+            (n_classes, embeddings_dim) for a categorical label and the
+            kernel and bias of the dense layer for a continuous label.
         """
+        label_embeddings = self.keras_model.obs_model.label_embeddings
         for name, value in embeddings.items():
-            layer = self.keras_model.obs_model.label_embeddings[name]
+            if name not in label_embeddings:
+                raise ValueError(
+                    f"No session label called {name}. "
+                    f"Session labels: {list(label_embeddings)}"
+                )
+            layer = label_embeddings[name]
+            if isinstance(layer, tf.keras.layers.Dense):
+                kernel, bias = (np.asarray(v, dtype=np.float32) for v in value)
+                if kernel.shape != tuple(layer.kernel.shape):
+                    raise ValueError(
+                        f"The kernel of {name} must have shape "
+                        f"{tuple(layer.kernel.shape)}, got {kernel.shape}."
+                    )
+                if bias.shape != tuple(layer.bias.shape):
+                    raise ValueError(
+                        f"The bias of {name} must have shape "
+                        f"{tuple(layer.bias.shape)}, got {bias.shape}."
+                    )
+                layer.kernel_initializer = tf.keras.initializers.Constant(kernel)
+                layer.bias_initializer = tf.keras.initializers.Constant(bias)
+                continue
             value = np.asarray(value, dtype=np.float32)
             if value.shape != tuple(layer.embeddings.shape):
                 raise ValueError(
@@ -291,3 +314,16 @@ class SessionMVNMixin(MVNMixin):
 
     def _set_static_loss_scale(self, scale: float) -> None:
         self.keras_model.obs_model.set_static_loss_scale(scale)
+
+    def free_energy(self, *args, **kwargs):
+        obs_model = self.keras_model.obs_model
+        deviations = [obs_model.means_deviation, obs_model.covariances_deviation]
+        if any(d is not None for d in deviations) and not (
+            obs_model.static_loss_scale_set
+        ):
+            _logger.warning(
+                "The scale of the KL loss of the session deviations is not "
+                "set, so it is not included in the free energy. Please run "
+                "model.set_regularizers()."
+            )
+        return super().free_energy(*args, **kwargs)
