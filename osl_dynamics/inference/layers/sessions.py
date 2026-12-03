@@ -2,7 +2,7 @@
 session deviations and the session-specific multivariate normal
 observation model)."""
 
-from typing import Callable, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 import tensorflow as tf
@@ -10,7 +10,10 @@ import tensorflow_probability as tfp
 from tensorflow.keras import initializers, layers
 
 from osl_dynamics.inference import ops
-from osl_dynamics.inference.layers.neural_networks import MultiLayerPerceptronLayer
+from osl_dynamics.inference.layers.neural_networks import (
+    MultiLayerPerceptronLayer,
+    n_trainable_weights,
+)
 from osl_dynamics.inference.layers.parameters import (
     CovarianceMatricesLayer,
     ParameterLayer,
@@ -80,6 +83,24 @@ class EmbeddingLayer(layers.Layer):
     def embeddings(self) -> tf.Tensor:
         """Embedding of each category."""
         return self._project(self.embedding_layer.embeddings)
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        return [
+            (
+                self.name.replace("_", " ").capitalize(),
+                str(tuple(self.embeddings.shape)),
+                "gradient descent",
+                n_trainable_weights(self),
+            )
+        ]
 
 
 class SessionDeviationLayer(layers.Layer):
@@ -158,6 +179,40 @@ class SessionDeviationLayer(layers.Layer):
             axis=-1, scale=False, name="map_normalization"
         )
         self.prior_rate = layers.Dense(1, activation="softplus", name="prior_rate")
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        name = self.name.replace("_", " ").capitalize()
+        magnitudes = [self.magnitude_concentration, self.magnitude_rate]
+        networks = [
+            self.spatial_embeddings,
+            self.decoder,
+            self.map,
+            self.map_normalization,
+            self.prior_rate,
+        ]
+        shape = tuple(self.magnitude_rate.kernel.shape)
+        return [
+            (
+                f"{name} magnitudes",
+                f"concentration and rate, {shape}",
+                "gradient descent",
+                n_trainable_weights(*magnitudes),
+            ),
+            (
+                f"{name} decoder",
+                self.decoder.description,
+                "gradient descent",
+                n_trainable_weights(*networks),
+            ),
+        ]
 
     def call(
         self,
@@ -349,6 +404,33 @@ class SessionMVNLayer(layers.Layer):
                 **deviation_kwargs,
             )
         self.built = True
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        rows = self.means.summary_rows() + self.covariances.summary_rows()
+        for layer in self.label_embeddings.values():
+            if isinstance(layer, EmbeddingLayer):
+                rows += layer.summary_rows()
+            else:
+                rows.append(
+                    (
+                        layer.name.replace("_", " ").capitalize(),
+                        f"dense, {layer.units} units",
+                        "gradient descent",
+                        n_trainable_weights(layer),
+                    )
+                )
+        for layer in [self.means_deviation, self.covariances_deviation]:
+            if layer is not None:
+                rows += layer.summary_rows()
+        return rows
 
     def session_embeddings(self) -> tf.Tensor:
         """Embedding of each session.

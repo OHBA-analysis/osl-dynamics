@@ -470,7 +470,8 @@ def load_tfrecord_dataset(
         The number of batches is known (:code:`dataset.cardinality()`)
         and :code:`dataset.osld_metadata` records how the dataset was made
         (sequence length, step size, number of sequences and sessions,
-        number of channels, whether it is shuffled, channel range).
+        batch size, number of channels, whether it is shuffled, channel
+        range).
     """
     import tensorflow as tf  # moved here to avoid slow imports
 
@@ -506,6 +507,7 @@ def load_tfrecord_dataset(
             "sequence_length": config["sequence_length"],
             "step_size": config["step_size"],
             "n_sequences": n_sequences,
+            "batch_size": batch_size,
             "n_sessions": n_sessions,
             "n_channels": config["n_channels"],
             "shuffle": shuffle,
@@ -629,6 +631,37 @@ def get_n_channels(dataset) -> int:
             batch = batch["data"]
         batch = batch.numpy()
         return batch.shape[-1]
+
+
+def drop_incomplete_batch(dataset):
+    """Drop the last batch of a dataset if it is smaller than the batch size.
+
+    Parameters
+    ----------
+    dataset : tf.data.Dataset
+        TensorFlow dataset.
+
+    Returns
+    -------
+    dataset : tf.data.Dataset
+        Dataset without the incomplete batch. Only a dataset from
+        :func:`load_tfrecord_dataset` is changed, other datasets do not
+        record their batch size and are returned as they are.
+    """
+    metadata = getattr(dataset, "osld_metadata", {})
+    if "batch_size" not in metadata:
+        return dataset
+    n_complete = metadata["n_sequences"] // metadata["batch_size"]
+    if int(dataset.cardinality()) <= n_complete:
+        return dataset
+    if n_complete < 1:
+        raise ValueError(
+            "Number of batches must be greater than or equal to 1. "
+            "Please adjust your sequence length and batch size."
+        )
+    complete = dataset.take(n_complete)
+    complete.osld_metadata = metadata
+    return complete
 
 
 def get_n_batches(dataset) -> int:

@@ -129,7 +129,12 @@ class InitializationMixin:
     ) -> tf.data.Dataset:
         """Shuffled training dataset, with a random fraction of the batches
         if :code:`take < 1`."""
-        dataset = self.make_dataset(training_data, shuffle=True, concatenate=True)
+        dataset = self.make_dataset(
+            training_data,
+            shuffle=True,
+            concatenate=True,
+            drop_last_batch=self.is_multi_gpu,
+        )
         if take is None or take >= 1:
             return dataset
         n_total_batches = dtf.get_n_batches(dataset)
@@ -540,7 +545,9 @@ class InitializationMixin:
             return _skip_initialization()
 
         _logger.info("Single subject initialization")
-        datasets = self.make_dataset(training_data, shuffle=True)
+        datasets = self.make_dataset(
+            training_data, shuffle=True, drop_last_batch=self.is_multi_gpu
+        )
 
         if n_init > len(datasets):
             raise ValueError(

@@ -1,6 +1,6 @@
 """Observation models: the likelihood of the data given the states or modes."""
 
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 import tensorflow as tf
@@ -91,6 +91,17 @@ class MVNLayer(layers.Layer):
             )
         self.covariances = covariances_layer
         self.built = True
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        return self.means.summary_rows() + self.covariances.summary_rows()
 
     def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
         """Log-likelihood of each state.
@@ -250,6 +261,21 @@ class MultiDynamicMVNLayer(layers.Layer):
         )
         self.built = True
 
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        return (
+            self.means.summary_rows()
+            + self.standard_deviations.summary_rows()
+            + self.correlations.summary_rows()
+        )
+
     def log_likelihood(
         self, x: tf.Tensor, alpha: tf.Tensor, beta: tf.Tensor
     ) -> tf.Tensor:
@@ -331,6 +357,17 @@ class PoissonLayer(layers.Layer):
         )
         self.built = True
 
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        return self.log_rates.summary_rows()
+
     def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
         """Log-likelihood of each state.
 
@@ -404,6 +441,17 @@ class DirichletLayer(layers.Layer):
             name="concentration",
         )
         self.built = True
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        return self.concentration.summary_rows()
 
     def log_likelihood(self, x: tf.Tensor) -> tf.Tensor:
         """Log-likelihood of each state for each window: the mean of the

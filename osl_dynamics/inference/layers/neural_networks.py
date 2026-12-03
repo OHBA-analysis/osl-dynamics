@@ -1,9 +1,30 @@
 """Recurrent and multi-layer perceptron layers."""
 
-from typing import Optional
+from typing import List, Optional
 
+import numpy as np
 import tensorflow as tf
 from tensorflow.keras import layers
+
+
+def n_trainable_weights(*layers_: layers.Layer) -> int:
+    """Number of trainable values in the weights of layers.
+
+    Parameters
+    ----------
+    *layers_ : tf.keras.layers.Layer
+        Layers.
+
+    Returns
+    -------
+    n : int
+        Number of trainable values.
+    """
+    return sum(
+        int(np.prod(weight.shape))
+        for layer in layers_
+        for weight in layer.trainable_weights
+    )
 
 
 class RNNLayer(layers.Layer):
@@ -65,6 +86,12 @@ class RNNLayer(layers.Layer):
         if normalization is not None and normalization not in normalizations:
             raise NotImplementedError(normalization)
 
+        self.description = f"{rnn_type.upper()}, {n_layers} x {n_units} units"
+        if bidirectional:
+            self.description = f"bidirectional {self.description}"
+        if normalization is not None:
+            self.description += f", {normalization} normalization"
+
         self.input_dropout = layers.Dropout(input_dropout)
         self.hidden_layers = []
         rnn_kwargs = {"unit_forget_bias": False} if rnn_type == "lstm" else {}
@@ -95,6 +122,24 @@ class RNNLayer(layers.Layer):
         for layer in self.hidden_layers:
             x = layer(x, training=training)
         return {name: layer(x) for name, layer in self.output_layers.items()}
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        return [
+            (
+                self.name.replace("_", " ").capitalize().replace("rnn", "RNN"),
+                self.description,
+                "gradient descent",
+                n_trainable_weights(self),
+            )
+        ]
 
 
 class MultiLayerPerceptronLayer(layers.Layer):
@@ -141,6 +186,12 @@ class MultiLayerPerceptronLayer(layers.Layer):
             raise NotImplementedError(normalization)
         self.regularizer = tf.keras.regularizers.get(regularizer)
         self.regularizer_factor = regularizer_factor
+        if n_layers == 0:
+            self.description = "linear"
+        else:
+            self.description = f"MLP, {n_layers} x {n_units} units"
+            if normalization is not None:
+                self.description += f", {normalization} normalization"
         self.dense_layers = []
         self.mlp_layers = []
         for _ in range(n_layers):

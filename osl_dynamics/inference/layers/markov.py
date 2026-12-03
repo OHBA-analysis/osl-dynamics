@@ -2,7 +2,7 @@
 transition probabilities, entropy, evidence and Viterbi path."""
 
 import sys
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 import tensorflow as tf
@@ -123,6 +123,31 @@ class MarkovChainLayer(layers.Layer):
             aggregation="only_first_replica",
         )
         self.built = True
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        n = self.n_states
+        rows = []
+        for name, shape, learn in [
+            ("Initial state probabilities", (n,), self.learn_initial_state_probs),
+            ("Transition probabilities", (n, n), self.learn_trans_prob),
+        ]:
+            rows.append(
+                (
+                    name,
+                    str(shape),
+                    "EM update" if learn else "fixed",
+                    int(np.prod(shape)) if learn else 0,
+                )
+            )
+        return rows
 
     def reset(self) -> None:
         """Set the probabilities to their initial values."""

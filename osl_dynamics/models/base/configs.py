@@ -88,7 +88,8 @@ class ConfigBase:
         How should we reduce the time dimension in the loss? Either
         :code:`'mean'` or :code:`'sum'`.
     multi_gpu : bool, optional
-        Should we use multiple GPUs for training?
+        Should we use multiple GPUs for training? If so, the last batch of
+        an epoch is dropped if it is smaller than :code:`batch_size`.
     best_of : int, optional
         Number of full training runs in :code:`train`. Each run includes its
         own initialization. The run with the lowest free energy is kept.

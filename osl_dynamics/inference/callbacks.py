@@ -336,22 +336,16 @@ class ProgressBarCallback(callbacks.Callback):
 
         The total loss is shown first and the terms without their
         :code:`_loss` suffix (e.g. :code:`loss`, :code:`nll`, :code:`kl`),
-        followed by the validation losses, so the most important values are
-        kept when the line is trimmed to fit a narrow terminal.
+        so the most important values are kept when the line is trimmed to
+        fit a narrow terminal.
         """
         losses = {}
-        for validation in [False, True]:
-            prefix = "val_" if validation else ""
-            keys = [
-                key
-                for key in (logs or {})
-                if key.endswith("loss") and key.startswith("val_") == validation
-            ]
-            for key in sorted(keys, key=lambda key: key != f"{prefix}loss"):
-                name = key
-                if key != f"{prefix}loss" and key.endswith("_loss"):
-                    name = key[: -len("_loss")]
-                losses[name] = f"{float(logs[key]):.4g}"
+        keys = [key for key in (logs or {}) if key.endswith("loss")]
+        for key in sorted(keys, key=lambda key: key != "loss"):
+            name = key
+            if key != "loss" and key.endswith("_loss"):
+                name = key[: -len("_loss")]
+            losses[name] = f"{float(logs[key]):.4g}"
         return losses
 
     def close(self) -> None:
@@ -383,7 +377,6 @@ class ProgressBarCallback(callbacks.Callback):
             self._bar.update()
 
     def on_epoch_end(self, epoch: int, logs: Optional[Dict] = None) -> None:
-        # The logs of the epoch include the validation losses
         if self._bar is not None:
             self._bar.set_postfix(self._losses(logs), refresh=False)
             if self.mode == "steps":

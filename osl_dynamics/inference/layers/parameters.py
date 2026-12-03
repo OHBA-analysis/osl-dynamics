@@ -1,7 +1,7 @@
 """Layers that hold the learnable parameters of the models (vectors,
 covariance, correlation and diagonal matrices, concentrations)."""
 
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 import tensorflow as tf
@@ -166,6 +166,26 @@ class ParameterLayer(layers.Layer):
         if self.regularizer is None:
             return tf.constant(0.0)
         return self.regularizer(self.value())
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        learn = self.kernel.trainable
+        shape = tuple(self.value().shape)
+        return [
+            (
+                self.name.replace("_", " ").capitalize(),
+                str(shape) if shape else "scalar",
+                "gradient descent" if learn else "fixed",
+                int(np.prod(self.kernel.shape)) if learn else 0,
+            )
+        ]
 
 
 class VectorsLayer(ParameterLayer):
@@ -488,6 +508,21 @@ class OscillatorCovarianceMatricesLayer(layers.Layer):
             name="variances",
         )
         self.built = True
+
+    def summary_rows(self) -> List[tuple]:
+        """Rows for the layer in the summary of a model.
+
+        Returns
+        -------
+        rows : list of tuple
+            :code:`(name, details, learned by, number of learned values)`
+            for each row.
+        """
+        rows = []
+        for layer in [self.frequencies, self.amplitudes, self.variances]:
+            name, *row = layer.summary_rows()[0]
+            rows.append((f"Oscillator {name.lower()}", *row))
+        return rows
 
     def oscillator_frequencies(self) -> tf.Tensor:
         """Frequencies of the oscillators.

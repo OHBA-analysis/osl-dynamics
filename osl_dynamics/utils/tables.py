@@ -1,4 +1,4 @@
-"""HTML and LaTeX tables (used for model summaries)."""
+"""Text, HTML and LaTeX tables (used for model summaries)."""
 
 import re
 from typing import Any, List
@@ -73,6 +73,42 @@ class Table:
             raise ValueError("Row must have same number of elements as headers.")
         self.rows.append(other)
         return self
+
+
+class TextTable(Table):
+    """Class for creating plain text tables.
+
+    Parameters
+    ----------
+    headers : list of str
+        The table headers.
+    right_align : list of int, optional
+        Indices of the columns to align to the right. The other columns
+        are aligned to the left.
+    """
+
+    def __init__(self, headers: List[str], right_align: List[int] = ()) -> None:
+        super().__init__(headers)
+        self.right_align = right_align
+
+    def output(self) -> str:
+        """Create the text for the table.
+
+        Returns
+        -------
+        text : str
+            The table, with one line for the headers and one for each row.
+        """
+        cells = [[str(item) for item in row] for row in [self.headers] + self.rows]
+        widths = [max(len(row[i]) for row in cells) for i in range(len(self.headers))]
+        lines = []
+        for row in cells:
+            items = [
+                item.rjust(width) if i in self.right_align else item.ljust(width)
+                for i, (item, width) in enumerate(zip(row, widths))
+            ]
+            lines.append("  ".join(items).rstrip())
+        return "\n".join(lines)
 
 
 class HTMLTable(Table):

@@ -9,7 +9,6 @@ import re
 import uuid
 import warnings
 from contextlib import contextmanager
-from io import StringIO
 from typing import Callable, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
@@ -36,7 +35,7 @@ from osl_dynamics.models.base.configs import ConfigBase
 from osl_dynamics.models.base.initialization import InitializationMixin
 from osl_dynamics.utils.logger import set_logging_level
 from osl_dynamics.utils.misc import NumpyLoader
-from osl_dynamics.utils.tables import HTMLTable, LatexTable
+from osl_dynamics.utils.tables import HTMLTable, LatexTable, TextTable
 from osl_dynamics.utils.progress import progress
 
 _logger = logging.getLogger("osl-dynamics")
@@ -602,7 +601,13 @@ class ModelBase(InitializationMixin):
         self._check_fit_kwargs(schedule_kwargs)
         if epochs is None:
             epochs = self.config.n_epochs
-        dataset = self.make_dataset(training_data, shuffle=True, concatenate=True)
+        # With multiple GPUs an incomplete batch can leave a GPU without data
+        dataset = self.make_dataset(
+            training_data,
+            shuffle=True,
+            concatenate=True,
+            drop_last_batch=self.is_multi_gpu,
+        )
         steps_per_epoch = dtf.get_n_batches(dataset)
 
         if save_best_after is not None and epochs <= save_best_after:
@@ -956,7 +961,8 @@ class ModelBase(InitializationMixin):
             requested step size.
         drop_last_batch : bool, optional
             Should we drop the last batch if it is smaller than the batch size?
-            Ignored for a prebuilt dataset.
+            For a prebuilt dataset this is only done if it is from
+            :func:`osl_dynamics.data.load_tfrecord_dataset`.
 
         Returns
         -------
@@ -1006,14 +1012,20 @@ class ModelBase(InitializationMixin):
                         "with concatenate=False."
                     )
 
-        if isinstance(inputs, Dataset) and not concatenate:
-            return [inputs]
-
         if isinstance(inputs, list) and concatenate:
             raise ValueError(
                 "A single dataset is needed here. Pass the Data object "
                 "instead, or load the dataset with concatenate=True."
             )
+
+        if drop_last_batch:
+            if isinstance(inputs, list):
+                inputs = [dtf.drop_incomplete_batch(dataset) for dataset in inputs]
+            else:
+                inputs = dtf.drop_incomplete_batch(inputs)
+
+        if isinstance(inputs, Dataset) and not concatenate:
+            return [inputs]
 
         return inputs
 
@@ -1114,47 +1126,76 @@ class ModelBase(InitializationMixin):
 
     # Summary
 
+    def _summary(self) -> Tuple[str, List[list], str]:
+        """Title, rows and training settings shown in the summary."""
+        config = self.config
+        sizes = [
+            "n_states",
+            "n_modes",
+            "n_correlation_modes",
+            "n_channels",
+            "n_sessions",
+            "sequence_length",
+        ]
+        sizes = [
+            f"{name}={getattr(config, name)}"
+            for name in sizes
+            if getattr(config, name, None) is not None
+        ]
+        title = f"{config.model_name}: {', '.join(sizes)}"
+
+        rows = []
+        for layer in self.keras_model.named_layers().values():
+            rows += layer.summary_rows()
+        n_learned = sum(row[-1] for row in rows)
+        rows = [[*row[:-1], f"{row[-1]:,}" if row[-1] else "-"] for row in rows]
+        rows.append(["Learned parameters", "", "", f"{n_learned:,}"])
+
+        settings = ["batch_size", "learning_rate", "n_epochs", "optimizer"]
+        settings = [f"{name}={getattr(config, name)}" for name in settings]
+        training = f"Training: {', '.join(settings)}"
+        return title, rows, training
+
     def summary(self) -> None:
-        """Print a summary of the Keras model."""
-        self.keras_model.summary()
+        """Print a summary of the model.
+
+        Lists the parameters of the model, their shape (or a description of
+        a network), how each is learned and the number of learned values,
+        followed by the training settings.
+        """
+        title, _, training = self._summary()
+        print(f"{title}\n\n{self.summary_table('text')}\n\n{training}")
 
     def summary_table(self, renderer: str = "html") -> str:
-        """Summary of the Keras model as a table.
+        """Table of the parameters shown by :code:`summary`.
 
         Parameters
         ----------
         renderer : str, optional
-            Either :code:`'html'` or :code:`'latex'`.
+            Either :code:`'html'`, :code:`'latex'` or :code:`'text'`.
 
         Returns
         -------
         table : str
-            Summary of the Keras model as a table.
+            The table.
         """
-        stringio = StringIO()
-        self.keras_model.summary(print_fn=lambda s, **kwargs: stringio.write(s + "\n"))
-        summary = stringio.getvalue()
-
-        header_line = summary.splitlines()[2]
-        headers = [h.strip() for h in re.split(r"┃", header_line) if h.strip() != ""]
-        renderers = {"html": HTMLTable, "latex": LatexTable}
-        table = renderers.get(renderer, HTMLTable)(headers)
-        for line in summary.splitlines():
-            elements = [e.strip() for e in line.split("│")]
-            if len(elements) == 1:
-                if "params" in elements[0]:
-                    elements = re.search(r"(.*? params): (.*?)$", elements[0]).groups()
-                    elements = [*elements] + [""] * (len(headers) - len(elements))
-                else:
-                    continue
-            else:
-                elements = elements[1:-1]
-            table += elements
+        headers = ["Parameter", "Details", "Learned by", "Count"]
+        if renderer == "text":
+            table = TextTable(headers, right_align=[3])
+        elif renderer == "html":
+            table = HTMLTable(headers)
+        elif renderer == "latex":
+            table = LatexTable(headers)
+        else:
+            raise ValueError("renderer must be 'html', 'latex' or 'text'.")
+        for row in self._summary()[1]:
+            table += row
         return table.output()
 
     def _repr_html_(self) -> str:
-        """Display the model as an HTML table in Jupyter notebooks."""
-        return self.summary_table("html")
+        """Display the summary of the model in Jupyter notebooks."""
+        title, _, training = self._summary()
+        return f"<p>{title}</p>\n{self.summary_table('html')}\n<p>{training}</p>"
 
     # Saving and loading
 
