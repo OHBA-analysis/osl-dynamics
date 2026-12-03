@@ -150,7 +150,7 @@ model.summary()
 #     from osl_dynamics.data import load_tfrecord_dataset
 #
 #     dataset = load_tfrecord_dataset("tfrecords", batch_size=config.batch_size)
-#     model.random_state_time_course_initialization(dataset, n_epochs=1, n_init=3)
+#     model.random_subset_initialization(dataset, n_epochs=2, n_init=5, take=0.25)
 #     model.fit(dataset)
 #
 # This dataset is shuffled for training. To get inferred parameters in time order (e.g. with `get_alpha`), load an unshuffled dataset with one dataset per session.
