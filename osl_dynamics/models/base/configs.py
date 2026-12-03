@@ -89,7 +89,9 @@ class ConfigBase:
         :code:`'mean'` or :code:`'sum'`.
     multi_gpu : bool, optional
         Should we use multiple GPUs for training? If so, the last batch of
-        an epoch is dropped if it is smaller than :code:`batch_size`.
+        an epoch is dropped if it is smaller than :code:`batch_size` (for a
+        Data object or a dataset from
+        :func:`osl_dynamics.data.load_tfrecord_dataset`).
     best_of : int, optional
         Number of full training runs in :code:`train`. Each run includes its
         own initialization. The run with the lowest free energy is kept.
