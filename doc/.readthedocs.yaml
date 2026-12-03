@@ -13,6 +13,12 @@ build:
       # the version number
       - git fetch --unshallow || true
       - git fetch --all --tags || true
+    build:
+      html:
+        # Sphinx writes its output to a file and the end of it is shown
+        # afterwards. A stalled build is stopped after 1150 seconds, before
+        # Read the Docs ends it without showing any output.
+        - cd doc && timeout --signal=KILL 1150 python -m sphinx -T -b html -d _build/doctrees -D language=en . $READTHEDOCS_OUTPUT/html > sphinx.log 2>&1; status=$?; tail -n 300 sphinx.log; exit $status
 
 sphinx:
   configuration: doc/conf.py

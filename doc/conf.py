@@ -44,25 +44,13 @@ MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 # -- Time limit ----------------------------------------------------------------
 
 # Seconds after which the build is stopped with a traceback of every thread.
-# Read the Docs ends a build at its own time limit without showing any output.
-BUILD_TIME = 1200
+# On Read the Docs the output of the build is written to a file and shown
+# afterwards (see .readthedocs.yaml), which also stops a build after 1150
+# seconds: a build ended by Read the Docs itself shows no output.
+BUILD_TIME = 1100
 
 sys.stdout.reconfigure(line_buffering=True)
-faulthandler.dump_traceback_later(BUILD_TIME)
-if os.name == "posix":
-    # A separate process kills the build after the traceback is printed
-    subprocess.Popen(
-        [
-            sys.executable,
-            str(Path(__file__).parent / "_ext" / "time_limit.py"),
-            str(os.getpid()),
-            str(BUILD_TIME + 10),
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
 
 # -- Parcellation pages --------------------------------------------------------
 
