@@ -16,9 +16,7 @@ Modules
   DIVE).
 - :py:mod:`~osl_dynamics.models.base.initialization`: initialization methods
   of every model (multi-start: candidate initializations are trained briefly
-  and the best is kept).
-- :py:mod:`~osl_dynamics.models.base.nfindr`: N-FINDR estimate of mode
-  covariances, used by the :code:`nfindr` initialization.
+  and the best is kept) and the N-FINDR estimate of mode covariances.
 - :py:mod:`~osl_dynamics.models.base.observation`: getters, setters and
   regularizers shared by models with the same observation model.
 - :py:mod:`~osl_dynamics.models.base.legacy`: loading models saved with
@@ -38,8 +36,10 @@ from osl_dynamics.models.base.configs import (
     RNNConfig,
     SessionConfig,
 )
-from osl_dynamics.models.base.initialization import InitializationMixin
-from osl_dynamics.models.base.nfindr import nfindr_covariances
+from osl_dynamics.models.base.initialization import (
+    InitializationMixin,
+    nfindr_covariances,
+)
 from osl_dynamics.models.base.model import (
     KerasModelBase,
     ModelBase,
