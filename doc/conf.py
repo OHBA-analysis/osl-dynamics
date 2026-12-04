@@ -11,6 +11,7 @@
 import ast
 import atexit
 import faulthandler
+import fnmatch
 import importlib
 import inspect
 import json
@@ -250,6 +251,89 @@ def document_configs(app, what, name, obj, skip, options):
     return None
 
 
+# Order of the methods on the page of a model class. A method is placed at
+# the name it equals or else at the first pattern it matches.
+MODEL_METHOD_ORDER = [
+    # Training
+    "train",
+    "fit",
+    "initialization",
+    "*_initialization",
+    "set_regularizers",
+    # Inferred time courses
+    "get_alpha",
+    "get_gamma",
+    "get_theta",
+    "get_viterbi_path",
+    # Evaluation
+    "free_energy",
+    "evidence",
+    "losses",
+    "get_log_likelihood",
+    # Parameters
+    "get_*",
+    "set_*",
+    # Session-specific estimates
+    "dual_estimation",
+    "fine_tuning",
+    # Sampling
+    "sample_*",
+    # Saving and loading
+    "save",
+    "load",
+    "save_config",
+    "load_config",
+    "save_weights",
+    "load_weights",
+    "get_weights",
+    "set_weights",
+    # Other
+    "reset",
+    "reset_weights",
+    "reset_optimizer",
+    "freeze",
+    "make_dataset",
+    "get_training_time_series",
+    "summary",
+    "summary_table",
+    "*",
+]
+
+
+def _model_method_rank(name):
+    if name in MODEL_METHOD_ORDER:
+        return MODEL_METHOD_ORDER.index(name)
+    for rank, pattern in enumerate(MODEL_METHOD_ORDER):
+        if fnmatch.fnmatchcase(name, pattern):
+            return rank
+
+
+def order_model_methods(app, what, name, obj, skip, options):
+    """List the methods of the model classes in MODEL_METHOD_ORDER.
+
+    Methods at the same place keep their order in the source.
+    """
+    if what == "class" and name.startswith("osl_dynamics.models."):
+        obj.children.sort(key=lambda child: _model_method_rank(child.name))
+    return None
+
+
+def skip_unsupported_initializations(app, what, name, obj, skip, options):
+    """Leave out the initialization methods a model does not support."""
+    parts = name.split(".")
+    if (
+        what == "method"
+        and len(parts) == 5
+        and parts[:2] == ["osl_dynamics", "models"]
+        and parts[3] == "Model"
+        and parts[4].endswith("_initialization")
+    ):
+        model = importlib.import_module(".".join(parts[:3])).Model
+        if not getattr(model, f"_supports_{parts[4]}", True):
+            return True
+    return None
+
+
 def skip_undocumented(app, what, name, obj, skip, options):
     """Leave out members of the models and layers that have no docstring.
 
@@ -353,6 +437,8 @@ def setup(app):
     app.connect("autodoc-process-docstring", restore_module_docstring, priority=900)
     app.connect("autoapi-skip-member", document_configs)
     app.connect("autoapi-skip-member", skip_undocumented)
+    app.connect("autoapi-skip-member", skip_unsupported_initializations)
+    app.connect("autoapi-skip-member", order_model_methods)
     app.connect("autoapi-skip-member", skip_reexported)
     app.connect("missing-reference", resolve_reference)
     app.connect("doctree-resolved", prepare_markdown)
