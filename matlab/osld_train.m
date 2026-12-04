@@ -24,13 +24,13 @@ function HMM = osld_train(S)
 % HMM                  - .model_dir, .config, .free_energy,
 %                        .initial_state_probs [K x 1], .trans_prob [K x K],
 %                        .means [C x K], .covs [C x C x K] (in the space of
-%                        the prepared data), .alpha {sessions} [samples x K],
+%                        the prepared data), .gamma {sessions} [samples x K],
 %                        .path {sessions} [samples x 1] (states 1..K),
 %                        .stats [sessions x K]: .fractional_occupancy,
 %                        .mean_lifetime, .mean_interval (s), .switching_rate
 %                        (per s), .pca_components (with PCA), .train_seconds
 %
-% .alpha and .path have a row for every input sample; samples without a
+% .gamma and .path have a row for every input sample; samples without a
 % state (lost to time-delay embedding or after the last whole sequence)
 % are NaN.
 %__________________________________________________________________________
@@ -49,7 +49,7 @@ r = osld_run('train_hmm',args,struct('python',S.python));
 
 HMM = struct('model_dir',model_dir,'config',r.config,'free_energy',r.free_energy, ...
     'initial_state_probs',r.initial_state_probs(:),'trans_prob',r.trans_prob, ...
-    'means',r.means,'covs',r.covs,'alpha',{r.alpha},'path',{r.path},'stats',r.stats, ...
+    'means',r.means,'covs',r.covs,'gamma',{r.gamma},'path',{r.path},'stats',r.stats, ...
     'train_seconds',r.train_seconds);
 if isfield(r,'pca_components'), HMM.pca_components = r.pca_components; end
 

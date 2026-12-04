@@ -308,7 +308,7 @@ def _states(model, d, n_in, offset, sampling_frequency):
     from osl_dynamics.inference import modes
 
     K = model.config.n_states
-    alpha = _sessions(model.get_gamma(d))
+    gamma = _sessions(model.get_gamma(d))
     vpath = _sessions(model.get_viterbi_path(d))
     stats = {
         "fractional_occupancy": np.reshape(
@@ -324,13 +324,13 @@ def _states(model, d, n_in, offset, sampling_frequency):
             modes.switching_rates(vpath, sampling_frequency), (len(vpath), K)
         ),
     }
-    out = {"alpha": [], "path": [], "stats": stats}
-    for a, v, n in zip(alpha, vpath, n_in):
-        A = np.full((n, K), np.nan)
-        A[offset : offset + a.shape[0]] = a
+    out = {"gamma": [], "path": [], "stats": stats}
+    for g, v, n in zip(gamma, vpath, n_in):
+        G = np.full((n, K), np.nan)
+        G[offset : offset + g.shape[0]] = g
         P = np.full(n, np.nan)
         P[offset : offset + v.shape[0]] = np.argmax(v, axis=1) + 1
-        out["alpha"].append(A)
+        out["gamma"].append(G)
         out["path"].append(P)
     return out
 

@@ -101,7 +101,7 @@ R = struct('passed',all([stages.passed]),'stages',stages);
         H = osld_train(S);
         model_dir = H.model_dir;
         [acc,mapping] = accuracy(H.path,Z,K,[]);
-        aligned = check_alignment(H.alpha,H.path,n_train,L);
+        aligned = check_alignment(H.gamma,H.path,n_train,L);
         n_steps = cfg.n_epochs + cfg.n_init*cfg.n_init_epochs;
         d = struct('accuracy',acc,'aligned',aligned,'free_energy',H.free_energy, ...
             'train_seconds',H.train_seconds,'seconds_per_epoch',H.train_seconds/n_steps, ...
@@ -114,7 +114,7 @@ R = struct('passed',all([stages.passed]),'stages',stages);
             'dual_estimation',true,'n_jobs',2);
         r = osld_infer(S);
         acc = accuracy(r.path,{Zt,Z{1}},K,mapping);
-        aligned = check_alignment(r.alpha,r.path,[n_test n_train(1)],L);
+        aligned = check_alignment(r.gamma,r.path,[n_test n_train(1)],L);
         sizes = numel(r.means) == 2 && all(cellfun(@(m) isequal(size(m),[C K]),r.means)) ...
             && all(cellfun(@(c) isequal(size(c),[C C K]),r.covs));
         d = struct('accuracy',acc,'aligned',aligned,'dual_estimation_sizes',sizes, ...
@@ -209,14 +209,14 @@ acc = cellfun(@(p,z) agree(p,z,mapping),path(:)',Z(:)');
 end
 
 
-function ok = check_alignment(alpha,path,n,L)
+function ok = check_alignment(gamma,path,n,L)
 % A row for every sample; NaN only after the last whole sequence
 ok = true;
-for i = 1:numel(alpha)
+for i = 1:numel(gamma)
     nan_rows = mod(n(min(i,end)),L);
-    ok = ok && size(alpha{i},1) == n(min(i,end)) && numel(path{i}) == n(min(i,end)) ...
+    ok = ok && size(gamma{i},1) == n(min(i,end)) && numel(path{i}) == n(min(i,end)) ...
         && nnz(isnan(path{i})) == nan_rows && all(isnan(path{i}(end-nan_rows+1:end))) ...
-        && max(abs(sum(alpha{i}(1:end-nan_rows,:),2) - 1)) < 1e-3;
+        && max(abs(sum(gamma{i}(1:end-nan_rows,:),2) - 1)) < 1e-3;
 end
 end
 

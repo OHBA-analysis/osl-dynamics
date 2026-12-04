@@ -15,7 +15,7 @@ function R = osld_infer(S)
 %   .python              Python executable                    [osld_python]
 %   .jobroot             folder for the temporary job folder     [tempdir]
 %
-% R                    - .alpha, .path, .stats as in osld_train; with
+% R                    - .gamma, .path, .stats as in osld_train; with
 %                        dual estimation, .means {sessions} [C x K] and
 %                        .covs {sessions} [C x C x K]
 %
