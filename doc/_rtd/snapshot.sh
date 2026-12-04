@@ -17,6 +17,10 @@ if [ "$lines" = "$previous" ] && [ ! -f sphinx.status ]; then
     sleep 2
     echo "--- log ($lines lines, no new output), with tracebacks"
     tail -n 70 sphinx.log | cut -c1-220
+    echo "--- threads of the Sphinx processes"
+    for pid in $(pgrep -f "^python -m sphinx -T"); do
+        ps -Lo pid,tid,stat,time,wchan:24,comm -p $pid | head -45
+    done
 else
     echo "--- log ($lines lines)"
     tail -n 3 sphinx.log | cut -c1-220
