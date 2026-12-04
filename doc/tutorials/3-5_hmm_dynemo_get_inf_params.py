@@ -55,7 +55,7 @@ In this tutorial we will get the inferred parameters from a dynamic network mode
 #
 # Latent variables
 # ****************
-# Both the HMM and DyNeMo refer to the latent variable as `alpha`. In the HMM, `alpha` corresponds to the state probability time courses, and in DyNeMo, `alpha` corresponds to the mixing coefficient time courses. We can get these using the `get_alpha` method by passing the (prepared) training data.
+# In the HMM, the latent variable is the state probability time course (the marginal posterior), `gamma`, which we get with the `get_gamma` method. In DyNeMo, it is the mixing coefficient time course, `alpha`, which we get with the `get_alpha` method. Both methods take the (prepared) training data.
 #
 # Let's first load the training data.
 #
@@ -66,14 +66,15 @@ In this tutorial we will get the inferred parameters from a dynamic network mode
 #     data = Data("prepared_data", n_jobs=4)
 
 #%%
-# Now we can  get the `alpha` for each subject.
+# Now we can get the time courses for each subject.
 #
 # .. code-block:: python
 #
-#     alpha = model.get_alpha(data)
+#     alpha = model.get_gamma(data)  # HMM
+#     alpha = model.get_alpha(data)  # DyNeMo
 
 #%%
-# `alpha` is a list of numpy arrays, one for each subject.
+# The time courses are a list of numpy arrays, one for each subject.
 #
 # .. code-block:: python
 #
@@ -85,13 +86,14 @@ In this tutorial we will get the inferred parameters from a dynamic network mode
 #%%
 # Observation model
 # *****************
-# We can get the inferred state/mode means and covariances with the `get_means_covariances` method. Note, if we passed `learn_means=False` in the config, the means will be zero.
+# We can get the inferred state/mode means and covariances with the `get_means` and `get_covariances` methods. Note, if we passed `learn_means=False` in the config, the means will be zero.
 #
 # .. code-block:: python
 #
 #     import numpy as np
 #
-#     means, covs = model.get_means_covariances()
+#     means = model.get_means()
+#     covs = model.get_covariances()
 #
 #     np.save("results/inf_params/means.npy", means)
 #     np.save("results/inf_params/covs.npy", covs)

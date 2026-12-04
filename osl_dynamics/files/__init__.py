@@ -35,6 +35,8 @@ Modules
   name files (CTF-275, Neuromag-306).
 - :py:mod:`~osl_dynamics.files.scene` — HCP Workbench scene files for
   cortical surface visualization.
+- :py:mod:`~osl_dynamics.files.functions` — Checking that a file
+  exists.
 """
 
 from osl_dynamics.files import (

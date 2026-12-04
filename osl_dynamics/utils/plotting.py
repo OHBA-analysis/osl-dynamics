@@ -169,8 +169,8 @@ def get_colors(n: int, colormap: str = "magma") -> List[Tuple[float, ...]]:
     colors : list of tuple of float
         Colors in RGBA format.
 
-    Note
-    ----
+    Notes
+    -----
     :code:`alpha=1.0` for all colors.
     """
     colormap = plt.get_cmap(colormap)

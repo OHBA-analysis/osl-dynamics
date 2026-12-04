@@ -1,4 +1,4 @@
-"""Example script for demonstrating DyNeStE's ability to learn long-range dependependcies.
+"""Example script for demonstrating DyNeStE's ability to learn long-range dependencies.
 
 - An HSMM is simulated.
 - The output of this script will vary slightly due to random sampling.
@@ -7,16 +7,16 @@
 print("Setting up")
 import os
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import tf_ops, modes, metrics
+from osl_dynamics.inference import modes, metrics
 from osl_dynamics.models.dyneste import Config, Model
-from osl_dynamics.utils import plotting
+from osl_dynamics.utils import devices, plotting
 
 # Make directory for results and plots
 os.makedirs("results", exist_ok=True)
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(
@@ -29,19 +29,19 @@ config = Config(
     model_normalization="layer",
     learn_means=False,
     learn_covariances=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=50,
-    do_gs_annealing=True,
-    gs_annealing_curve="exp",
-    initial_gs_temperature=1.0,
-    final_gs_temperature=0.06,
-    gs_annealing_slope=0.04,
-    n_gs_annealing_epochs=120,
+    gumbel_annealing=True,
+    gumbel_annealing_curve="exp",
+    initial_gumbel_temperature=1.0,
+    final_gumbel_temperature=0.06,
+    gumbel_annealing_slope=0.04,
+    n_gumbel_annealing_epochs=120,
     batch_size=16,
     learning_rate=5e-3,
-    lr_decay=0.01,
+    learning_rate_decay=0.01,
     n_epochs=120,
 )
 
@@ -122,7 +122,7 @@ plotting.plot_matrices(sim_cov, filename="figures/sim_cov.png")
 plotting.plot_matrices(inf_cov, filename="figures/inf_cov.png")
 
 # Sample from model RNN
-sam_alp = model.sample_alpha(25600)
+sam_alp = model.sample_alpha(5000)
 sam_stc = modes.argmax_time_courses(sam_alp)
 
 plotting.plot_state_lifetimes(

@@ -10,16 +10,21 @@
 
 import ast
 import atexit
+import faulthandler
+import fnmatch
+import importlib
 import inspect
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -38,9 +43,27 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 # build. It uses the parcellation pages and tutorial outputs of the HTML build.
 MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 
+# -- Time limit ----------------------------------------------------------------
+
+# Seconds after which the build is stopped with a traceback of every thread.
+# On Read the Docs, Sphinx runs in the background with its output in a file
+# and is stopped after 650 seconds (see doc/_rtd): a build ended by Read the
+# Docs itself shows no output for the command that was running.
+BUILD_TIME = 550
+
+sys.stdout.reconfigure(line_buffering=True)
+faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
+
+# kill -USR1 prints the traceback of every thread (see doc/_rtd/snapshot.sh)
+if hasattr(signal, "SIGUSR1"):
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
+
 # -- Parcellation pages --------------------------------------------------------
 
 OSL_FILES_URL = "https://github.com/OHBA-analysis/osl-files"
+
+# Seconds allowed for each git command that fetches the parcellation pages
+DOWNLOAD_TIME = 120
 
 
 def fetch_parcellation_docs():
@@ -59,10 +82,12 @@ def fetch_parcellation_docs():
                 "--sparse", OSL_FILES_URL, clone,
             ],
             check=True,
+            timeout=DOWNLOAD_TIME,
         )
         subprocess.run(
             ["git", "-C", clone, "sparse-checkout", "set", "docs/parcellations"],
             check=True,
+            timeout=DOWNLOAD_TIME,
         )
         shutil.rmtree(destination, ignore_errors=True)
         shutil.copytree(Path(clone) / "docs" / "parcellations", destination)
@@ -109,6 +134,8 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable", None),
     "scipy": ("https://docs.scipy.org/doc/scipy", None),
 }
+# Seconds to wait for each inventory (links to it are not resolved if it fails)
+intersphinx_timeout = 30
 
 extensions = [
     "sphinx.ext.intersphinx",
@@ -150,6 +177,7 @@ autoapi_template_dir = "_templates"
 autoapi_own_page_level = "function"
 autoapi_options = [
     "members",
+    "inherited-members",
     "undoc-members",
     "show-inheritance",
     "show-module-summary",
@@ -158,12 +186,13 @@ autoapi_options = [
 
 
 def _reexported_objects():
-    """Full names of the objects a package re-exports from its modules.
+    """Full names of the objects a package re-exports from its modules, mapped
+    to the names they are documented under.
 
     e.g. osl_dynamics.data.base.Data, which osl_dynamics/data/__init__.py
     imports as osl_dynamics.data.Data.
     """
-    names = set()
+    names = {}
     for init in Path("../osl_dynamics").rglob("__init__.py"):
         package = ".".join(init.parent.relative_to("..").parts)
         for node in ast.parse(init.read_text()).body:
@@ -174,11 +203,24 @@ def _reexported_objects():
             else:
                 module = node.module
             if module.startswith("osl_dynamics."):
-                names.update(f"{module}.{alias.name}" for alias in node.names)
+                for alias in node.names:
+                    names[f"{module}.{alias.name}"] = f"{package}.{alias.name}"
     return names
 
 
 REEXPORTED_OBJECTS = _reexported_objects()
+
+# Names a reference to a re-exported object can use: its defining name or the
+# name it is documented under
+REEXPORTED_TARGETS = {
+    **{name: name for name in REEXPORTED_OBJECTS.values()},
+    **REEXPORTED_OBJECTS,
+}
+
+# Defining name of each re-exported object, by the name it is documented under
+REEXPORTED_DEFINITIONS = {
+    documented: defining for defining, documented in REEXPORTED_OBJECTS.items()
+}
 
 
 def skip_reexported(app, what, name, obj, skip, options):
@@ -191,6 +233,170 @@ def skip_reexported(app, what, name, obj, skip, options):
     if what != "module" and what != "package" and name in REEXPORTED_OBJECTS:
         return True
     return skip
+
+
+def document_configs(app, what, name, obj, skip, options):
+    """Document the settings of the model configs.
+
+    The parameters of the base classes are added to the docstring of a model
+    config when the class is created, so the docstring is taken from the
+    class. The attributes of the configs are these settings, so they are not
+    listed again.
+    """
+    parts = name.split(".")
+    if parts[:2] != ["osl_dynamics", "models"]:
+        return None
+    if what == "class" and len(parts) == 4 and parts[-1] == "Config":
+        config = importlib.import_module(".".join(parts[:-1])).Config
+        lines = inspect.cleandoc(config.__doc__).splitlines() + [""]
+        app.emit("autodoc-process-docstring", what, name, None, None, lines)
+        obj.docstring = "\n".join(lines)
+    if what in ("attribute", "method") and "Config" in parts[-2]:
+        return True
+    return None
+
+
+# Order of the methods on the page of a model class. A method is placed at
+# the name it equals or else at the first pattern it matches.
+MODEL_METHOD_ORDER = [
+    # Training
+    "train",
+    "fit",
+    "initialization",
+    "*_initialization",
+    "set_regularizers",
+    # Inferred time courses
+    "get_alpha",
+    "get_gamma",
+    "get_theta",
+    "get_viterbi_path",
+    # Evaluation
+    "free_energy",
+    "evidence",
+    "losses",
+    "get_log_likelihood",
+    # Parameters
+    "get_*",
+    "set_*",
+    # Session-specific estimates
+    "dual_estimation",
+    "fine_tuning",
+    # Sampling
+    "sample_*",
+    # Saving and loading
+    "save",
+    "load",
+    "save_config",
+    "load_config",
+    "save_weights",
+    "load_weights",
+    "get_weights",
+    "set_weights",
+    # Other
+    "reset",
+    "reset_weights",
+    "reset_optimizer",
+    "freeze",
+    "make_dataset",
+    "get_training_time_series",
+    "summary",
+    "summary_table",
+    "*",
+]
+
+
+def _model_method_rank(name):
+    if name in MODEL_METHOD_ORDER:
+        return MODEL_METHOD_ORDER.index(name)
+    for rank, pattern in enumerate(MODEL_METHOD_ORDER):
+        if fnmatch.fnmatchcase(name, pattern):
+            return rank
+
+
+def order_model_methods(app, what, name, obj, skip, options):
+    """List the methods of the model classes in MODEL_METHOD_ORDER.
+
+    Methods at the same place keep their order in the source.
+    """
+    if what == "class" and name.startswith("osl_dynamics.models."):
+        obj.children.sort(key=lambda child: _model_method_rank(child.name))
+    return None
+
+
+def skip_unsupported_initializations(app, what, name, obj, skip, options):
+    """Leave out the initialization methods a model does not support."""
+    parts = name.split(".")
+    if (
+        what == "method"
+        and len(parts) == 5
+        and parts[:2] == ["osl_dynamics", "models"]
+        and parts[3] == "Model"
+        and parts[4].endswith("_initialization")
+    ):
+        model = importlib.import_module(".".join(parts[:3])).Model
+        if not getattr(model, f"_supports_{parts[4]}", True):
+            return True
+    return None
+
+
+def skip_undocumented(app, what, name, obj, skip, options):
+    """Leave out members of the models and layers that have no docstring.
+
+    These are attributes, constants and overrides of Keras methods (e.g. call).
+    """
+    packages = ("osl_dynamics.models.", "osl_dynamics.inference.")
+    members = ("method", "attribute", "property", "data")
+    if name.startswith(packages) and what in members and not obj.docstring:
+        return True
+    return None
+
+
+def resolve_reference(app, env, node, contnode):
+    """Resolve a Python reference Sphinx could not.
+
+    A re-exported object (or one of its members) can be referred to by its
+    defining name, e.g. osl_dynamics.models.base.configs.ConfigBase. A bare
+    name on an autoapi page, e.g. ParameterLayer in the base classes of a
+    class, is looked up in the page's modules and, for a re-exported object,
+    the module that defines it.
+    """
+    if node.get("refdomain") != "py":
+        return None
+    target = node["reftarget"]
+
+    # Modules to qualify a bare name with
+    modules = [node.get("py:module")]
+    if node["refdoc"].startswith("autoapi/"):
+        page = [part for part in node["refdoc"].split("/")[1:] if part != "index"]
+        defining = REEXPORTED_DEFINITIONS.get(".".join(page))
+        if defining is not None:
+            modules.append(defining.rsplit(".", 1)[0])
+        modules += [".".join(page[:i]) for i in range(len(page), 0, -1)]
+    names = [target] + [f"{module}.{target}" for module in modules if module]
+
+    domain = env.get_domain("py")
+    for name in names:
+        parts = name.split(".")
+        candidates = [name] + [
+            ".".join([REEXPORTED_TARGETS[".".join(parts[:i])]] + parts[i:])
+            for i in range(len(parts), 0, -1)
+            if ".".join(parts[:i]) in REEXPORTED_TARGETS
+        ]
+        for candidate in candidates:
+            if candidate == target:
+                continue
+            resolved = domain.resolve_xref(
+                env,
+                node["refdoc"],
+                app.builder,
+                node["reftype"],
+                candidate,
+                node,
+                contnode,
+            )
+            if resolved is not None:
+                return resolved
+    return None
 
 
 def prepare_markdown(app, doctree, docname):
@@ -211,8 +417,35 @@ def prepare_markdown(app, doctree, docname):
         node.parent.remove(node)
 
 
+_module_docstrings = {}
+
+
+def keep_module_docstring(app, what, name, obj, options, lines):
+    """Store the docstring of a module or package before numpydoc formats it.
+
+    numpydoc removes the sections it does not know (e.g. Modules and
+    Tutorials).
+    """
+    if what in ("module", "package"):
+        _module_docstrings[name] = list(lines)
+
+
+def restore_module_docstring(app, what, name, obj, options, lines):
+    """Put back the docstring of a module or package as it was written."""
+    if name in _module_docstrings:
+        lines[:] = _module_docstrings.pop(name)
+
+
 def setup(app):
+    # numpydoc formats docstrings at the default priority (500)
+    app.connect("autodoc-process-docstring", keep_module_docstring, priority=100)
+    app.connect("autodoc-process-docstring", restore_module_docstring, priority=900)
+    app.connect("autoapi-skip-member", document_configs)
+    app.connect("autoapi-skip-member", skip_undocumented)
+    app.connect("autoapi-skip-member", skip_unsupported_initializations)
+    app.connect("autoapi-skip-member", order_model_methods)
     app.connect("autoapi-skip-member", skip_reexported)
+    app.connect("missing-reference", resolve_reference)
     app.connect("doctree-resolved", prepare_markdown)
 
 # The suffix of source filenames.
@@ -253,7 +486,7 @@ for folder in ["models", "parcellations"]:
 OSF_PROJECT = "by2tc"
 
 # Seconds allowed for downloading the OSF files for the tutorials
-OSF_DOWNLOAD_TIME = 600
+OSF_DOWNLOAD_TIME = 300
 
 
 def list_osf_files(url):
@@ -302,14 +535,17 @@ def download_osf_file(remote, urls, directory, deadline):
         try:
             if time.time() > deadline:
                 raise TimeoutError(f"not finished after {OSF_DOWNLOAD_TIME} seconds")
-            with urllib.request.urlopen(urls[remote], timeout=60) as response:
+            with urllib.request.urlopen(urls[remote], timeout=30) as response:
                 with open(partial, "wb") as file:
-                    while chunk := response.read(1 << 20):
+                    while chunk := response.read1(1 << 20):
                         if time.time() > deadline:
                             raise TimeoutError(
                                 f"not finished after {OSF_DOWNLOAD_TIME} seconds"
                             )
                         file.write(chunk)
+            # A download that ends early is not a complete zip file
+            if not zipfile.is_zipfile(partial):
+                raise OSError("incomplete download")
             partial.rename(cached)
             return time.time() - start
         except Exception:

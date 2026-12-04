@@ -113,7 +113,7 @@ model.summary()
 # To make the initialization and training reproducible, set the random seed before building the model with `osl_dynamics.utils.set_random_seed(seed)`.
 
 #%%
-# The `init_history` variable is `dict` that contains the training history (`rho`, `learning_rate`, `loss`) for the best initialization.
+# The `init_history` variable is `dict` that contains the training history (e.g. `loss`, `nll_loss`, `learning_rate`, `ema_decay`) for the best initialization.
 #
 # **Full training**
 #
@@ -145,12 +145,12 @@ model.summary()
 #     model.random_state_time_course_initialization(dataset, n_epochs=1, n_init=3)
 #     model.fit(dataset)
 #
-# This dataset is shuffled for training. To get inferred parameters in time order (e.g. with `get_alpha`), load an unshuffled dataset with one dataset per session.
+# This dataset is shuffled for training. To get inferred parameters in time order (e.g. with `get_gamma`), load an unshuffled dataset with one dataset per session.
 #
 # .. code-block:: python
 #
 #     dataset = load_tfrecord_dataset("tfrecords", batch_size=config.batch_size, shuffle=False, concatenate=False)
-#     alpha = model.get_alpha(dataset)
+#     gamma = model.get_gamma(dataset)
 #
 # The `buffer_size` argument of `load_tfrecord_dataset` sets how many sequences are held in memory for shuffling (default 4000); reduce it if you still run out of memory. If you run out of GPU memory rather than RAM, reduce the `batch_size` or `sequence_length` in the Config.
 #

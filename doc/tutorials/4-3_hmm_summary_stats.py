@@ -127,7 +127,7 @@ fig, ax = plotting.plot_violin(intv.T, x_label="State", y_label="Mean Interval (
 #%%
 # Switching rate
 # **************
-# Finally, let's look at the switching rate for each state and subject. We can use the :func:`analysis.post_hoc.switching_rate <osl_dynamics.analysis.post_hoc.switching_rate>` function in osl-dynamics to calculate this.
+# Finally, let's look at the switching rate for each state and subject. We can use the :func:`analysis.post_hoc.switching_rates <osl_dynamics.analysis.post_hoc.switching_rates>` function in osl-dynamics to calculate this.
 
 # Calculate the switching rate (Hz)
 sr = post_hoc.switching_rates(stc, sampling_frequency=250)

@@ -1,54 +1,24 @@
 """Generative models.
 
-This subpackage contains all the models implemented in osl-dynamics. Each
-model module (e.g. ``hmm.py``, ``dynemo.py``) defines a ``Config`` dataclass
-and a ``Model`` class.
+This subpackage contains all the models implemented in osl-dynamics.
 
 Code structure
 --------------
 
-The code is organized into three layers:
+Each model module (e.g. :py:mod:`~osl_dynamics.models.hmm`) defines three
+classes:
 
-**1. Base layer** (``mod_base.py``)
+- ``Config``: a dataclass with the settings. It combines groups of settings
+  shared by several models.
+- ``KerasModel``: a Keras model whose layers (attributes such as ``obs_model``,
+  ``markov_chain``, ``inference_rnn`` and ``model_rnn``) are built from the
+  config. Its ``call`` method returns the loss terms (``nll_loss`` and, for
+  some models, ``kl_loss``) and inferred quantities.
+- ``Model``: the class used to train and analyze the model. It holds the
+  config and the Keras model (``model.keras_model``).
 
-- :py:class:`~osl_dynamics.models.mod_base.BaseModelConfig` — Common
-  configuration shared by all models (learning rate, batch size, number of
-  modes/states, etc.).
-- :py:class:`~osl_dynamics.models.mod_base.ModelBase` — Abstract base class
-  that wraps a Keras model. Provides the training loop (``fit``),
-  initialization, checkpointing, and attribute delegation to the underlying
-  Keras model. Subclasses must implement ``build_model()``.
-
-**2. Inference layer** (``inf_mod_base.py``)
-
-Two parallel branches extend ``ModelBase`` for different inference paradigms:
-
-- **Variational inference** — For models with continuous latent variables
-  (mode mixing coefficients inferred by an RNN). Adds KL annealing and
-  alpha temperature handling.
-
-  - :py:class:`~osl_dynamics.models.inf_mod_base.VariationalInferenceModelConfig`
-  - :py:class:`~osl_dynamics.models.inf_mod_base.VariationalInferenceModelBase`
-  - Used by: DyNeMo, M-DyNeMo, SC-DyNeMo, DIVE, DyNeStE.
-
-- **Markov state inference** — For models with discrete hidden states
-  (state sequence inferred by the Baum-Welch algorithm). Adds transition
-  probability learning and state initialization.
-
-  - :py:class:`~osl_dynamics.models.inf_mod_base.MarkovStateInferenceModelConfig`
-  - :py:class:`~osl_dynamics.models.inf_mod_base.MarkovStateInferenceModelBase`
-  - Used by: HMM, HMM-Poisson, HIVE.
-
-Both branches share the initialization methods in
-:py:class:`~osl_dynamics.models.initialization.InitializationMixin`
-(``initialization.py``): a multi-start loop that trains a few candidate
-initializations briefly and keeps the best.
-
-**3. Full model**
-
-Each model combines a ``Config`` (via multiple inheritance from
-``BaseModelConfig`` + an inference config) and a ``Model`` (inheriting from
-the appropriate inference base class):
+The base classes and shared settings are in
+:py:mod:`~osl_dynamics.models.base`.
 
 .. list-table::
    :header-rows: 1
@@ -61,9 +31,12 @@ the appropriate inference base class):
      - Markov
      - Hidden Markov Model with MVN observations.
        See :doc:`model description </user_guide/models/hmm>`.
-   * - :py:mod:`~osl_dynamics.models.hmm_poi`
+   * - :py:mod:`~osl_dynamics.models.hmm_poisson`
      - Markov
      - HMM with Poisson observations.
+   * - :py:mod:`~osl_dynamics.models.hmm_dirichlet`
+     - Markov
+     - HMM with Dirichlet observations for compositional data.
    * - :py:mod:`~osl_dynamics.models.hive`
      - Markov
      - HMM with Integrated Variability Estimation
@@ -78,7 +51,7 @@ the appropriate inference base class):
      - Multi-Dynamic Network Modes (separate dynamics for
        power and connectivity).
        See :doc:`model description </user_guide/models/mdynemo>`.
-   * - :py:mod:`~osl_dynamics.models.sc_dynemo`
+   * - :py:mod:`~osl_dynamics.models.scdynemo`
      - Variational
      - Single-Channel DyNeMo (extends DyNeMo).
    * - :py:mod:`~osl_dynamics.models.dive`
@@ -89,11 +62,6 @@ the appropriate inference base class):
      - Dynamic Network States (discrete states with
        non-Markovian temporal model).
        See :doc:`model description </user_guide/models/dyneste>`.
-
-**Utilities** (``obs_mod.py``)
-
-Shared functions for getting/setting observation model parameters
-(means, covariances, embeddings, regularizers).
 
 Tutorials
 ---------
@@ -110,8 +78,6 @@ Python example scripts
 """
 
 import re
-
-import yaml
 
 _TENSORFLOW_PACKAGES = ("tensorflow", "tensorflow_probability", "tf_keras", "keras")
 
@@ -145,14 +111,15 @@ try:
     from osl_dynamics.models import (
         dynemo,
         mdynemo,
-        sc_dynemo,
+        scdynemo,
         hmm,
-        hmm_poi,
+        hmm_poisson,
         hive,
         dive,
         dyneste,
         hmm_dirichlet,
     )
+    from osl_dynamics.models.base.model import ModelBase
 except ImportError as error:
     _package = _missing_tensorflow_package(error)
     if _package is None:
@@ -163,9 +130,9 @@ except ImportError as error:
 models = {
     "DyNeMo": dynemo.Model,
     "M-DyNeMo": mdynemo.Model,
-    "SC-DyNeMo": sc_dynemo.Model,
+    "SC-DyNeMo": scdynemo.Model,
     "HMM": hmm.Model,
-    "HMM-Poisson": hmm_poi.Model,
+    "HMM-Poisson": hmm_poisson.Model,
     "HMM-Dirichlet": hmm_dirichlet.Model,
     "HIVE": hive.Model,
     "DIVE": dive.Model,
@@ -173,26 +140,27 @@ models = {
 }
 
 
-from osl_dynamics.utils import misc
-
-
-def load(dirname, single_gpu=True):
+def load(
+    dirname: str, from_checkpoint: bool = False, single_gpu: bool = True
+) -> ModelBase:
     """Load model.
 
     Parameters
     ----------
     dirname : str
         Path to directory where the config.yml and weights are stored.
+    from_checkpoint : bool, optional
+        Should we load the weights from the latest checkpoint in
+        :code:`<dirname>/checkpoints`?
     single_gpu : bool, optional
         Should we compile the model on a single GPU?
 
     Returns
     -------
-    model : osl-dynamics model
+    model : osl_dynamics.models.base.ModelBase
         Model object.
     """
-    with open(f"{dirname}/config.yml", "r") as file:
-        config_dict = yaml.load(file, misc.NumpyLoader)
+    config_dict, _ = ModelBase.load_config(dirname)
 
     if "model_name" not in config_dict:
         raise ValueError(
@@ -208,4 +176,6 @@ def load(dirname, single_gpu=True):
             f"Options are {', '.join(models.keys())}"
         )
 
-    return model_type.load(dirname, single_gpu=single_gpu)
+    return model_type.load(
+        dirname, from_checkpoint=from_checkpoint, single_gpu=single_gpu
+    )

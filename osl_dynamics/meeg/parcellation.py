@@ -289,13 +289,13 @@ def parcellate_lcmv(
 ) -> np.ndarray:
     """Calculate parcel time courses from sensor data with the LCMV filters.
 
-    This gives the same result as :func:`source_recon.apply_lcmv_beamformer`
-    followed by :func:`parcellate`, but it is much faster and uses much less
-    memory because the voxel data is not calculated. The parcel time course
-    (the rescaled 1st PC of the dipoles in the parcel) is calculated from the
-    covariance of the dipoles (estimated from the sensor data) and applied to
-    the sensor data as a spatial filter. See method='pca' in
-    :func:`parcellate`.
+    This gives the same result as :func:`source_recon.apply_lcmv_beamformer
+    <osl_dynamics.meeg.source_recon.apply_lcmv_beamformer>` followed by
+    :func:`parcellate`, but it is much faster and uses much less memory because
+    the voxel data is not calculated. The parcel time course (the rescaled 1st
+    PC of the dipoles in the parcel) is calculated from the covariance of the
+    dipoles (estimated from the sensor data) and applied to the sensor data as
+    a spatial filter. See method='pca' in :func:`parcellate`.
 
     Parameters
     ----------

@@ -13,6 +13,31 @@ build:
       # the version number
       - git fetch --unshallow || true
       - git fetch --all --tags || true
+    build:
+      html:
+        # Sphinx runs in the background and the state of the build is
+        # printed every 30 seconds, so that a stalled build shows where
+        # it stopped (a command that never returns shows no output).
+        - bash doc/_rtd/start.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/finish.sh
 
 sphinx:
   configuration: doc/conf.py

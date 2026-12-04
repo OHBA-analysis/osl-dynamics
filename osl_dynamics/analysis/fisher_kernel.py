@@ -74,28 +74,14 @@ class FisherKernel:
                 d_model["d_initial_distribution"] = []
                 d_model["d_trans_prob"] = []
 
-            # Get trainable variables in the generative model
-            trainable_variable_names = [
-                var.name for var in self.model.trainable_weights
-            ]
-            for name in trainable_variable_names:
-                if "inference" in name:
-                    continue
-                if (
-                    "mod" in name
-                    or "alpha" in name
-                    or "gamma" in name
-                    or "means" in name
-                    or "covs" in name
-                    or "stds" in name
-                    or "fcs" in name
-                ):
-                    d_model[name] = []
+            # Gradients with respect to the generative model parameters
+            for name in self._generative_variables():
+                d_model[name] = []
 
             # Loop over data for each session
             for inputs in dataset[i]:
                 if self.model.config.model_name == "HMM":
-                    outputs = self.model.model(inputs)
+                    outputs = self.model.keras_model.infer(inputs, ("gamma", "xi"))
                     gamma = outputs["gamma"]
                     xi = outputs["xi"]
                     d_initial_distribution, d_trans_prob = self._d_HMM(gamma, xi)
@@ -186,24 +172,38 @@ class FisherKernel:
 
         return d_initial_distribution, d_trans_prob
 
+    def _generative_variables(self) -> Dict:
+        """Trainable variables of the generative model.
+
+        These are the variables of the observation model and, for DyNeMo and
+        M-DyNeMo, the model network (and the temperature of alpha for DyNeMo).
+        """
+        keras_model = self.model.keras_model
+        layers = [keras_model.obs_model]
+        for name in ["model_rnn", "alpha_temperature"]:
+            if hasattr(keras_model, name):
+                layers.append(getattr(keras_model, name))
+        variables = [v for layer in layers for v in layer.trainable_variables]
+        return {f"{i}:{v.path}": v for i, v in enumerate(variables)}
+
     def _get_tf_gradients(self, inputs) -> Dict:
-        """Get the gradient with respect to means and covariances.
+        """Gradient of the loss with respect to the generative model parameters.
 
         Parameters
         ----------
-        inputs : tf.data.Dataset
-            Model inputs.
+        inputs : dict
+            Batch.
 
         Returns
         -------
         gradients : dict
-            Gradients with respect to the trainable variables.
+            Gradient for each variable in :code:`_generative_variables`.
         """
         import tensorflow as tf  # avoid slow imports
 
+        keras_model = self.model.keras_model
+        variables = self._generative_variables()
         with tf.GradientTape() as tape:
-            outputs = self.model.model(inputs)
-            trainable_weights = {var.name: var for var in self.model.trainable_weights}
-            gradients = tape.gradient(outputs, trainable_weights)
-
-        return gradients
+            outputs = keras_model(inputs, training=False)
+            loss = tf.add_n([outputs[name] for name in keras_model.loss_names])
+        return tape.gradient(loss, variables)

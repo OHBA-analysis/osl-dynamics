@@ -7,7 +7,7 @@ import numpy as np
 from osl_dynamics.data import Data
 from osl_dynamics.inference import modes, metrics
 from osl_dynamics.simulation import HMM
-from osl_dynamics.models.sc_dynemo import Config, Model
+from osl_dynamics.models.scdynemo import Config, Model
 from osl_dynamics.utils import plotting, set_random_seed
 
 set_random_seed(123)
@@ -63,7 +63,7 @@ config = Config(
     learn_covariances=True,
     sampling_frequency=sampling_frequency,
     frequency_range=[1,30],
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=20,

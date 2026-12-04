@@ -62,7 +62,7 @@ Here is a minimal example of training an HMM using the Data API::
     model.fit(data)
 
     # Get inferred state probabilities
-    alpha = model.get_alpha(data)
+    gamma = model.get_gamma(data)
 
 Statistical significance testing works on any subject-level quantity. For example, to compare the fractional occupancy of each state between two groups of subjects::
 
@@ -78,7 +78,7 @@ Using the Config API
 
 For a more streamlined approach, you can use the Config API with a YAML config::
 
-    from osl_dynamics.config_api import run_pipeline
+    from osl_dynamics import run_pipeline
 
     config = """
         load_data:

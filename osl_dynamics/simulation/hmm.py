@@ -539,7 +539,7 @@ class MDyn_HMM_MVN(Simulation):
         super().__init__(state_model, obs_model, n_samples)
 
 
-class HMM_Poi(Simulation):
+class HMM_Poisson(Simulation):
     """HMM with a Poisson observation model.
 
     Parameters

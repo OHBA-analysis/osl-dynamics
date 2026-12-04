@@ -369,7 +369,7 @@ osl-dynamics prints progress messages and progress bars. To only print warnings 
 
     osl_dynamics.set_verbosity("WARNING")
 
-or set the environment variable ``OSL_DYNAMICS_VERBOSITY=WARNING`` before running a script. ``"INFO"`` is the default and ``"DEBUG"`` also shows where each message came from. Pass ``verbose=0`` to a model's ``fit`` or ``get_alpha`` methods for no progress bars from that call. When training, ``verbose=2`` shows a single progress bar over the epochs instead of one for each epoch.
+or set the environment variable ``OSL_DYNAMICS_VERBOSITY=WARNING`` before running a script. ``"INFO"`` is the default and ``"DEBUG"`` also shows where each message came from. Pass ``verbose=0`` to a model's ``fit``, ``get_gamma`` or ``get_alpha`` methods for no progress bars from that call. When training, ``verbose=2`` shows a single progress bar over the epochs instead of one for each epoch.
 
 Messages are printed by the ``"osl-dynamics"`` logger, so they can also be written to a file::
 

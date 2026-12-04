@@ -9,15 +9,15 @@ import numpy as np
 from tqdm.auto import trange
 
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import metrics, modes, tf_ops
+from osl_dynamics.inference import metrics, modes
 from osl_dynamics.models.dynemo import Config, Model
-from osl_dynamics.utils import plotting
+from osl_dynamics.utils import devices, plotting
 
 # Create directory to hold plots
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(
@@ -32,7 +32,7 @@ config = Config(
     initial_alpha_temperature=1.0,
     learn_means=False,
     learn_covariances=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=100,
@@ -69,7 +69,7 @@ print("Training model")
 history = model.fit(
     training_data,
     save_best_after=config.n_kl_annealing_epochs,
-    save_filepath="tmp/model.weights.h5",
+    best_filepath="tmp/model.weights.h5",
 )
 
 # Free energy = Log Likelihood - KL Divergence

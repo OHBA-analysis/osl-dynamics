@@ -252,8 +252,10 @@ def _threshold_networks(c: np.ndarray, percentile: float) -> np.ndarray:
 class Spectra:
     """Power spectra and cross spectra.
 
-    Base class of :class:`StaticSpectra`, :class:`StateSpectra` and
-    :class:`RegressionSpectra`. :meth:`load` loads any of them.
+    Base class of :class:`~osl_dynamics.analysis.spectral.StaticSpectra`,
+    :class:`~osl_dynamics.analysis.spectral.StateSpectra` and
+    :class:`~osl_dynamics.analysis.spectral.RegressionSpectra`. :meth:`load`
+    loads any of them.
 
     The cross spectra are stored (as the upper triangle) and the PSDs and
     coherences are calculated from them. The first axis of each array is the
@@ -527,7 +529,7 @@ class Spectra:
     ) -> np.ndarray:
         """Spectral components from non-negative matrix factorization.
 
-        See :func:`decompose_spectra`.
+        See :func:`~osl_dynamics.analysis.spectral.decompose_spectra`.
 
         Parameters
         ----------
@@ -538,7 +540,8 @@ class Spectra:
             :code:`'coherence'`, or :code:`'static_coherence'` for regression
             spectra.
         **kwargs
-            Keyword arguments for :func:`decompose_spectra`.
+            Keyword arguments for
+            :func:`~osl_dynamics.analysis.spectral.decompose_spectra`.
 
         Returns
         -------
@@ -753,17 +756,20 @@ class StaticSpectra(Spectra):
 
     Returned by :func:`osl_dynamics.analysis.static.welch_spectra`,
     :func:`osl_dynamics.analysis.static.multitaper_spectra`, and by
-    :func:`welch_spectra` and :func:`multitaper_spectra` without
-    :code:`alpha`. See :class:`Spectra` for the attributes.
+    :func:`~osl_dynamics.analysis.spectral.welch_spectra` and
+    :func:`~osl_dynamics.analysis.spectral.multitaper_spectra` without
+    :code:`alpha`. See :class:`~osl_dynamics.analysis.spectral.Spectra` for the
+    attributes.
     """
 
 
 class StateSpectra(Spectra):
     """Spectra for each state, from Welch's method or a multitaper.
 
-    Returned by :func:`welch_spectra` and :func:`multitaper_spectra` with
-    :code:`alpha`. See :class:`Spectra` for the attributes shared by all
-    spectra.
+    Returned by :func:`~osl_dynamics.analysis.spectral.welch_spectra` and
+    :func:`~osl_dynamics.analysis.spectral.multitaper_spectra` with
+    :code:`alpha`. See :class:`~osl_dynamics.analysis.spectral.Spectra` for the
+    attributes shared by all spectra.
 
     The static spectrum is the average of the state spectra weighted by the
     fractional occupancies.
@@ -866,9 +872,11 @@ class StateSpectra(Spectra):
 class RegressionSpectra(StateSpectra):
     """Spectra for each state/mode from regressing a spectrogram on alpha.
 
-    Returned by :func:`regression_spectra`. See :class:`Spectra` and
-    :class:`StateSpectra` for the attributes shared by all spectra and the
-    :doc:`User Guide </user_guide/spectra>` for the definitions.
+    Returned by :func:`~osl_dynamics.analysis.spectral.regression_spectra`. See
+    :class:`~osl_dynamics.analysis.spectral.Spectra` and
+    :class:`~osl_dynamics.analysis.spectral.StateSpectra` for the attributes
+    shared by all spectra and the :doc:`User Guide </user_guide/spectra>` for
+    the definitions.
 
     Attributes
     ----------
@@ -1105,8 +1113,9 @@ def welch_spectra(
     Returns
     -------
     spectra : StateSpectra or StaticSpectra
-        Spectra for each session and state. :class:`StaticSpectra` if
-        :code:`alpha` is not passed.
+        Spectra for each session and state.
+        :class:`~osl_dynamics.analysis.spectral.StaticSpectra` if :code:`alpha`
+        is not passed.
     """
     data, alpha, sampling_frequency = _resolve_data(data, alpha, sampling_frequency)
     if window_length is None:
@@ -1185,8 +1194,9 @@ def multitaper_spectra(
     Returns
     -------
     spectra : StateSpectra or StaticSpectra
-        Spectra for each session and state. :class:`StaticSpectra` if
-        :code:`alpha` is not passed.
+        Spectra for each session and state.
+        :class:`~osl_dynamics.analysis.spectral.StaticSpectra` if :code:`alpha`
+        is not passed.
     """
     data, alpha, sampling_frequency = _resolve_data(data, alpha, sampling_frequency)
     if window_length is None:
@@ -2402,7 +2412,8 @@ def _state_spectra(
 ) -> Union["StaticSpectra", "StateSpectra"]:
     """Calculate spectra for each state with Welch's method or a multitaper.
 
-    See :func:`welch_spectra` and :func:`multitaper_spectra`.
+    See :func:`~osl_dynamics.analysis.spectral.welch_spectra` and
+    :func:`~osl_dynamics.analysis.spectral.multitaper_spectra`.
     """
     data, alpha = _validate_data_alpha(data, alpha)
     static = alpha[0] is None

@@ -20,6 +20,8 @@ Modules
   multitaper and regression), coherence and spectral decomposition.
 - :py:mod:`~osl_dynamics.analysis.static` — Static (time-averaged) power
   and functional connectivity.
+- :py:mod:`~osl_dynamics.analysis.tinda` — Temporal Interval Network
+  Density Analysis (TINDA).
 
 Tutorials
 ---------

@@ -1,16 +1,16 @@
-"""Example script for running HMM_Poisson inference on simulated HMM-POI data.
+"""Example script for running HMM-Dirichlet inference on simulated HMM-Dirichlet data.
 
 This script should take less than a couple minutes to run and
-currently the  dice coefficient is ~0.99.
+currently the dice coefficient is ~0.99.
 """
 
 import os
 import pickle
 import numpy as np
 
-from osl_dynamics.simulation import HMM_Poi
+from osl_dynamics.simulation import HMM_Dirichlet
 from osl_dynamics.data import Data
-from osl_dynamics.models.hmm_poi import Config, Model
+from osl_dynamics.models.hmm_dirichlet import Config, Model
 from osl_dynamics.inference import modes, metrics
 
 # Create directory for results
@@ -18,15 +18,16 @@ results_dir = "results"
 os.makedirs(results_dir, exist_ok=True)
 
 #%% Simulate data
-
+window_size = 20
 print("Simulating data")
-sim = HMM_Poi(
-    n_samples=25600,
-    rates="random",
-    n_states=5,
-    n_channels=11,
+sim = HMM_Dirichlet(
+    n_samples=25600*window_size,
     trans_prob="sequence",
+    n_states=5,
+    n_channels=8,
+    concentration='random',
     stay_prob=0.9,
+    window_size=window_size,
 )
 
 # Create Data object for training
@@ -36,18 +37,16 @@ data = Data(sim.time_series)
 #%% Build model
 
 config = Config(
-    n_states=5,
-    n_channels=11,
+    n_states=sim.n_states,
+    n_channels=sim.n_channels,
+    window_size=window_size,
     sequence_length=200,
-    learn_log_rates=True,
     batch_size=16,
-    learning_rate=0.01,
-    lr_decay=0,
-    n_epochs=20,
-    n_init=5,
-    n_init_epochs=2,
+    learning_rate=0.1,
+    learning_rate_decay=0,
+    n_epochs=10,
+    learn_concentration=True,
 )
-
 model = Model(config)
 model.summary()
 
@@ -79,10 +78,10 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 #%% Get inferred parameters
 
 # Inferred state probabilities
-alp = model.get_alpha(data)
+alp = model.get_gamma(data)
 
 # Group-level HMM parameters
-rates = model.get_rates()
+concentration = model.get_concentration()
 initial_state_probs = model.get_initial_state_probs()
 trans_prob = model.get_trans_prob()
 
@@ -91,7 +90,7 @@ inf_params_dir = f"{results_dir}/inf_params"
 os.makedirs(inf_params_dir, exist_ok=True)
 
 pickle.dump(alp, open(f"{inf_params_dir}/alp.pkl", "wb"))
-np.save(f"{inf_params_dir}/rates.npy", rates)
+np.save(f"{inf_params_dir}/concentration.npy", concentration)
 np.save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
 np.save(f"{inf_params_dir}/trans_prob.npy", trans_prob)
 
@@ -118,7 +117,7 @@ np.save(f"{summary_stats_dir}/sr.npy", sr)
 #%% Compare inferred parameters to ground truth simulation
 
 # Re-order simulated state time courses to match inferred
-inf_stc, sim_stc = modes.match_modes(stc, sim.state_time_course)
+inf_stc, sim_stc = modes.match_modes(stc, sim.state_time_course[::window_size])
 
 # Calculate dice coefficient
 dice = metrics.dice_coefficient(inf_stc, sim_stc)

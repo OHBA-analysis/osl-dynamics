@@ -1,4 +1,4 @@
-"""Example script for demonstrating DyNeMo's ability to learn long-range dependependcies.
+"""Example script for demonstrating DyNeMo's ability to learn long-range dependencies.
 
 - An HSMM is simulated.
 - The output of this script will vary slightly due to random sampling.
@@ -7,15 +7,15 @@
 print("Setting up")
 import os
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import tf_ops, modes, metrics, callbacks
+from osl_dynamics.inference import modes, metrics, callbacks
 from osl_dynamics.models.dynemo import Config, Model
-from osl_dynamics.utils import plotting
+from osl_dynamics.utils import devices, plotting
 
 # Make directory to hold plots
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(
@@ -30,7 +30,7 @@ config = Config(
     initial_alpha_temperature=1.0,
     learn_means=False,
     learn_covariances=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=100,
@@ -81,7 +81,7 @@ history = model.fit(
     training_dataset,
     epochs=config.n_epochs,
     save_best_after=config.n_kl_annealing_epochs,
-    save_filepath="model/model_weights.weights.h5",
+    best_filepath="model/model_weights.weights.h5",
     callbacks=[dice_callback],
 )
 
@@ -123,7 +123,7 @@ plotting.plot_matrices(sim_cov, filename="figures/sim_cov.png")
 plotting.plot_matrices(inf_cov, filename="figures/inf_cov.png")
 
 # Sample from model RNN
-sam_alp = model.sample_alpha(25600)
+sam_alp = model.sample_alpha(5000)
 sam_stc = modes.argmax_time_courses(sam_alp)
 
 plotting.plot_state_lifetimes(

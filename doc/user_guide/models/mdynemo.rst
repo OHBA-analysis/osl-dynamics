@@ -49,20 +49,20 @@ The power mixing coefficients, :math:`\alpha_{jt}`, and FC mixing coefficients, 
 
     Simulating data from M-DyNeMo with three power modes and three FC modes. **(a)** The standard deviations of the power modes. **(b)** The correlations of the FC modes. **(c)** The power mixing coefficients. **(d)** The FC mixing coefficients, which change more slowly here. **(e)** Data sampled with the covariance at each time point.
 
-The number of power modes (``n_modes``) and FC modes (``n_corr_modes``) can be different.
+The number of power modes (``n_modes``) and FC modes (``n_correlation_modes``) can be different.
 
 Training
 --------
 
-M-DyNeMo in osl-dynamics [1] is trained in the same way as :doc:`DyNeMo <dynemo>`, with **amortized variational inference**: a bidirectional inference RNN predicts the posterior for both sets of logits from the data, and the cost function is the variational free energy, with a KL divergence term for each set of logits. KL annealing (``do_kl_annealing=True``) can be used. The recommended initialization is :meth:`~osl_dynamics.models.initialization.InitializationMixin.random_subset_initialization` (the default ``init_method``), and :meth:`model.train <osl_dynamics.models.mod_base.ModelBase.train>` runs it before ``fit``.
+M-DyNeMo in osl-dynamics [1] is trained in the same way as :doc:`DyNeMo <dynemo>`, with **amortized variational inference**: a bidirectional inference RNN predicts the posterior for both sets of logits from the data, and the cost function is the variational free energy, with a KL divergence term for each set of logits. KL annealing (``kl_annealing=True``) can be used. The recommended initialization is :meth:`~osl_dynamics.models.base.InitializationMixin.random_subset_initialization` (the default ``init_method``), and :meth:`model.train <osl_dynamics.models.base.ModelBase.train>` runs it before ``fit``.
 
-The standard deviations, correlations and means are learned if ``learn_stds``, ``learn_corrs`` and ``learn_means`` are ``True``. They are returned by :meth:`~osl_dynamics.models.mdynemo.Model.get_means_stds_corrs`. For example::
+The standard deviations, correlations and means are learned if ``learn_standard_deviations``, ``learn_correlations`` and ``learn_means`` are ``True``. They are returned by :meth:`~osl_dynamics.models.mdynemo.Model.get_means`, :meth:`~osl_dynamics.models.mdynemo.Model.get_standard_deviations` and :meth:`~osl_dynamics.models.mdynemo.Model.get_correlations`. For example::
 
     from osl_dynamics.models.mdynemo import Config, Model
 
     config = Config(
         n_modes=6,
-        n_corr_modes=6,
+        n_correlation_modes=6,
         n_channels=data.n_channels,
         sequence_length=200,
         inference_n_units=64,
@@ -70,9 +70,9 @@ The standard deviations, correlations and means are learned if ``learn_stds``, `
         model_n_units=64,
         model_normalization="layer",
         learn_means=False,
-        learn_stds=True,
-        learn_corrs=True,
-        do_kl_annealing=True,
+        learn_standard_deviations=True,
+        learn_correlations=True,
+        kl_annealing=True,
         kl_annealing_curve="tanh",
         kl_annealing_sharpness=10,
         n_kl_annealing_epochs=20,
@@ -89,7 +89,7 @@ where ``data`` is a :class:`~osl_dynamics.data.Data` object.
 Post-hoc Analysis
 -----------------
 
-:meth:`model.get_alpha <osl_dynamics.models.inf_mod_base.VariationalInferenceModelBase.get_alpha>` returns both sets of mixing coefficients: the power mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients, :math:`\beta_{jt}`. Each set can be analyzed in the same way as the :doc:`DyNeMo <dynemo>` mixing coefficients:
+:meth:`model.get_alpha <osl_dynamics.models.mdynemo.Model.get_alpha>` returns both sets of mixing coefficients: the power mixing coefficients, :math:`\alpha_{jt}`, and the FC mixing coefficients, :math:`\beta_{jt}`. Each set can be analyzed in the same way as the :doc:`DyNeMo <dynemo>` mixing coefficients:
 
 - **Re-weighting** with :func:`~osl_dynamics.inference.modes.reweight_mtc`, which accounts for the size of each mode's covariance or correlations.
 - **Summary statistics**, e.g. the mean, standard deviation or kurtosis of the mixing coefficients, or the HMM summary statistics after binarizing them with :func:`~osl_dynamics.inference.modes.gmm_time_courses`.

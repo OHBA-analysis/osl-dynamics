@@ -3653,7 +3653,7 @@ def _best_fit_transform(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     B : numpy.ndarray
         Nxm numpy array of corresponding points.
 
-    Outputs
+    Returns
     -------
     T : numpy.ndarray
         (m+1)x(m+1) homogeneous transformation matrix that maps A on to B.

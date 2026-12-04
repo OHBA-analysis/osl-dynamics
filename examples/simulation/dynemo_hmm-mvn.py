@@ -50,7 +50,7 @@ config = Config(
     initial_alpha_temperature=1.0,
     learn_means=False,
     learn_covariances=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=20,
@@ -91,7 +91,8 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 alp = model.get_alpha(data)
 
 # Observation model parameters
-means, covs = model.get_means_covariances()
+means = model.get_means()
+covs = model.get_covariances()
 
 # Save
 inf_params_dir = f"{results_dir}/inf_params"

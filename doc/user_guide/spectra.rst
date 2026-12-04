@@ -25,7 +25,7 @@ For examples with real data, see the :doc:`HMM Multitaper Spectra </tutorials_bu
 Calculating spectra
 -------------------
 
-Pass the :class:`~osl_dynamics.data.Data` object used for training and :code:`alpha` for each session (:code:`model.get_alpha(data)`):
+Pass the :class:`~osl_dynamics.data.Data` object used for training and the inferred time course for each session (:code:`model.get_gamma(data)` for the HMM, :code:`model.get_alpha(data)` for DyNeMo):
 
 .. code-block:: python
 

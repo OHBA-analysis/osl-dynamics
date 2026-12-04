@@ -34,7 +34,7 @@ After training an HMM on fMRI data, we normally want to estimate subject-specifi
 #
 #     import pickle
 #
-#     alpha = pickle.load(open("results/inf_params/alp.pkl", "rb"))
+#     gamma = pickle.load(open("results/inf_params/alp.pkl", "rb"))
 
 #%%
 # Dual estimation
@@ -43,7 +43,7 @@ After training an HMM on fMRI data, we normally want to estimate subject-specifi
 #
 # .. code-block:: python
 #
-#     means, covs = model.dual_estimation(data, alpha=alpha)
+#     means, covs = model.dual_estimation(data, gamma=gamma)
 
 #%%
 # Note, if we haven't calculated the state probabilities, we can just pass the data:

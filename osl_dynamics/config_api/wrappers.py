@@ -164,13 +164,14 @@ def train_hmm(
         os.makedirs(inf_params_dir, exist_ok=True)
 
         # Get the inferred parameters
-        alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        gamma = model.get_gamma(data)
+        means = model.get_means()
+        covs = model.get_covariances()
         initial_state_probs = model.get_initial_state_probs()
         trans_prob = model.get_trans_prob()
 
         # Save inferred parameters
-        save(f"{inf_params_dir}/alp.pkl", alpha)
+        save(f"{inf_params_dir}/alp.pkl", gamma)
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
         save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
@@ -220,13 +221,13 @@ def train_dynemo(
              'model_normalization': 'layer',
              'learn_alpha_temperature': True,
              'initial_alpha_temperature': 1.0,
-             'do_kl_annealing': True,
+             'kl_annealing': True,
              'kl_annealing_curve': 'tanh',
              'kl_annealing_sharpness': 10,
              'n_kl_annealing_epochs': 20,
              'batch_size': 128,
              'learning_rate': 0.01,
-             'lr_decay': 0.1,
+             'learning_rate_decay': 0.1,
              'n_epochs': 40}
     init_kwargs : dict, optional
         Keyword arguments to pass to the initialization method
@@ -263,13 +264,13 @@ def train_dynemo(
         "model_normalization": "layer",
         "learn_alpha_temperature": True,
         "initial_alpha_temperature": 1.0,
-        "do_kl_annealing": True,
+        "kl_annealing": True,
         "kl_annealing_curve": "tanh",
         "kl_annealing_sharpness": 10,
         "n_kl_annealing_epochs": 20,
         "batch_size": 128,
         "learning_rate": 0.01,
-        "lr_decay": 0.1,
+        "learning_rate_decay": 0.1,
         "n_epochs": 40,
     }
     config_kwargs = override_dict_defaults(default_config_kwargs, config_kwargs)
@@ -309,7 +310,8 @@ def train_dynemo(
 
         # Get the inferred parameters
         alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
 
         # Save inferred parameters
         save(f"{inf_params_dir}/alp.pkl", alpha)
@@ -359,13 +361,13 @@ def train_mdynemo(
                 'inference_normalization': 'layer',
                 'model_n_units': 64,
                 'model_normalization': 'layer',
-                'do_kl_annealing': True,
+                'kl_annealing': True,
                 'kl_annealing_curve': 'tanh',
                 'kl_annealing_sharpness': 10,
                 'n_kl_annealing_epochs': 20,
                 'batch_size': 128,
                 'learning_rate': 0.01,
-                'lr_decay': 0.1,
+                'learning_rate_decay': 0.1,
                 'n_epochs': 40,
             }.
     init_kwargs : dict, optional
@@ -413,19 +415,25 @@ def train_mdynemo(
         "inference_normalization": "layer",
         "model_n_units": 64,
         "model_normalization": "layer",
-        "do_kl_annealing": True,
+        "kl_annealing": True,
         "kl_annealing_curve": "tanh",
         "kl_annealing_sharpness": 10,
         "n_kl_annealing_epochs": 20,
         "batch_size": 128,
         "learning_rate": 0.01,
-        "lr_decay": 0.1,
+        "learning_rate_decay": 0.1,
         "n_epochs": 40,
     }
     config_kwargs = override_dict_defaults(default_config_kwargs, config_kwargs)
     _logger.info(f"Using config_kwargs: {config_kwargs}")
     config = mdynemo.Config(**config_kwargs)
-    config.pca_components = data.pca_components
+    if getattr(data, "pca_components", None) is not None:
+        config.pca_components = data.pca_components
+    if config.pca_components.shape != (config.n_channels, config.n_channels):
+        raise ValueError(
+            "M-DyNeMo needs data prepared with PCA that keeps every component "
+            "(n_pca_components equal to the number of channels) or without PCA."
+        )
 
     # KMeans to initialize corrs
     _logger.info("Initializing corrs")
@@ -450,16 +458,16 @@ def train_mdynemo(
     )
     tv_corr = np.reshape(tv_corr, (tv_corr.shape[0], -1))
     kmeans = KMeans(
-        n_clusters=config.n_corr_modes,
+        n_clusters=config.n_correlation_modes,
         n_init=corrs_init_kwargs["n_init"],
         init=corrs_init_kwargs["init"],
         random_state=corrs_init_kwargs["random_state"],
     ).fit(tv_corr)
     initial_corrs = kmeans.cluster_centers_.reshape(
-        config.n_corr_modes, data.n_channels, data.n_channels
+        config.n_correlation_modes, data.n_channels, data.n_channels
     )
     initial_corrs = array_ops.cov2corr(initial_corrs)
-    config.initial_corrs = (
+    config.initial_correlations = (
         config.pca_components @ initial_corrs @ config.pca_components.T
     )
 
@@ -494,8 +502,10 @@ def train_mdynemo(
         os.makedirs(inf_params_dir, exist_ok=True)
 
         # Get the inferred parameters
-        alpha, beta = model.get_mode_time_courses(data)
-        means, stds, corrs = model.get_means_stds_corrs()
+        alpha, beta = model.get_alpha(data)
+        means = model.get_means()
+        stds = model.get_standard_deviations()
+        corrs = model.get_correlations()
 
         save(f"{inf_params_dir}/alp.pkl", alpha)
         save(f"{inf_params_dir}/bet.pkl", beta)
@@ -543,17 +553,17 @@ def train_hive(
             {
                 'sequence_length': 200,
                 'spatial_embeddings_dim': 2,
-                'dev_n_layers': 5,
-                'dev_n_units': 32,
-                'dev_activation': 'tanh',
-                'dev_normalization': 'layer',
-                'dev_regularizer': 'l1',
-                'dev_regularizer_factor': 10,
+                'deviation_n_layers': 5,
+                'deviation_n_units': 32,
+                'deviation_activation': 'tanh',
+                'deviation_normalization': 'layer',
+                'deviation_regularizer': 'l1',
+                'deviation_regularizer_factor': 10,
                 'batch_size': 128,
                 'learning_rate': 0.005,
-                'lr_decay': 0.1,
+                'learning_rate_decay': 0.1,
                 'n_epochs': 30,
-                'do_kl_annealing': True,
+                'kl_annealing': True,
                 'kl_annealing_curve': 'tanh',
                 'kl_annealing_sharpness': 10,
                 'n_kl_annealing_epochs': 15,
@@ -585,23 +595,23 @@ def train_hive(
 
     _logger.info("Building model")
 
-    # SE-HMM config
+    # HIVE config
     default_config_kwargs = {
         "n_channels": data.n_channels,
         "n_sessions": data.n_sessions,
         "sequence_length": 200,
         "spatial_embeddings_dim": 2,
-        "dev_n_layers": 5,
-        "dev_n_units": 32,
-        "dev_activation": "tanh",
-        "dev_normalization": "layer",
-        "dev_regularizer": "l1",
-        "dev_regularizer_factor": 10,
+        "deviation_n_layers": 5,
+        "deviation_n_units": 32,
+        "deviation_activation": "tanh",
+        "deviation_normalization": "layer",
+        "deviation_regularizer": "l1",
+        "deviation_regularizer_factor": 10,
         "batch_size": 128,
         "learning_rate": 0.005,
-        "lr_decay": 0.1,
+        "learning_rate_decay": 0.1,
         "n_epochs": 30,
-        "do_kl_annealing": True,
+        "kl_annealing": True,
         "kl_annealing_curve": "tanh",
         "kl_annealing_sharpness": 10,
         "n_kl_annealing_epochs": 15,
@@ -611,7 +621,6 @@ def train_hive(
 
     default_init_kwargs = {"n_init": 10, "n_epochs": 2}
     init_kwargs = override_dict_defaults(default_init_kwargs, init_kwargs)
-    _logger.info(f"Using init_kwargs: {init_kwargs}")
 
     # Initialize and train HIVE
     _logger.info(f"Using config_kwargs: {config_kwargs}")
@@ -622,8 +631,8 @@ def train_hive(
     # Set regularizers
     model.set_regularizers(data)
 
-    # Set deviation initializer
-    model.set_dev_parameters_initializer(data)
+    # Set the initial deviation magnitudes
+    model.set_deviation_parameters(data)
 
     # Initialize HIVE
     _logger.info(f"Using init_kwargs: {init_kwargs}")
@@ -647,16 +656,18 @@ def train_hive(
         os.makedirs(inf_params_dir, exist_ok=True)
 
         # Get the inferred parameters
-        alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        gamma = model.get_gamma(data)
+        means = model.get_means()
+        covs = model.get_covariances()
         initial_state_probs = model.get_initial_state_probs()
         trans_prob = model.get_trans_prob()
-        session_means, session_covs = model.get_session_means_covariances()
-        summed_embeddings = model.get_summed_embeddings()
-        embedding_weights = model.get_embedding_weights()
+        session_means = model.get_session_means()
+        session_covs = model.get_session_covariances()
+        summed_embeddings = model.get_session_embeddings()
+        embedding_weights = model.get_label_embeddings()
 
         # Save inferred parameters
-        save(f"{inf_params_dir}/alp.pkl", alpha)
+        save(f"{inf_params_dir}/alp.pkl", gamma)
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
         save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
@@ -678,6 +689,9 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
     This function will create the following directory:
 
     - :code:`<output_dir>/inf_params`, which contains the inferred parameters.
+      For M-DyNeMo these are :code:`alp.pkl`, :code:`bet.pkl`,
+      :code:`means.npy`, :code:`stds.npy` and :code:`corrs.npy`, as saved by
+      :code:`train_mdynemo`.
 
     Parameters
     ----------
@@ -698,41 +712,58 @@ def get_inf_params(data, output_dir: str, observation_model_only: bool = False) 
     model_dir = output_dir + "/model"
     model = load(model_dir)
 
+    if model.config.model_name == "M-DyNeMo":
+        if not observation_model_only:
+            alpha, beta = model.get_alpha(data)
+            save(f"{inf_params_dir}/alp.pkl", alpha)
+            save(f"{inf_params_dir}/bet.pkl", beta)
+        save(f"{inf_params_dir}/means.npy", model.get_means())
+        save(f"{inf_params_dir}/stds.npy", model.get_standard_deviations())
+        save(f"{inf_params_dir}/corrs.npy", model.get_correlations())
+        return
+
     if observation_model_only:
-        means, covs = model.get_means_covariances()
+        means = model.get_means()
+        covs = model.get_covariances()
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
 
-        if model.name == "HIVE":
-            session_means, session_covs = model.get_session_means_covariances()
-            summed_embeddings = model.get_summed_embeddings()
-            embedding_weights = model.get_embedding_weights()
+        if model.config.model_name == "HIVE":
+            session_means = model.get_session_means()
+            session_covs = model.get_session_covariances()
+            summed_embeddings = model.get_session_embeddings()
+            embedding_weights = model.get_label_embeddings()
             save(f"{inf_params_dir}/session_means.npy", session_means)
             save(f"{inf_params_dir}/session_covs.npy", session_covs)
             save(f"{inf_params_dir}/summed_embeddings.npy", summed_embeddings)
             save(f"{inf_params_dir}/embedding_weights.pkl", embedding_weights)
     else:
-        if model.name == "HIVE" and not data.get_session_labels():
+        if model.config.model_name == "HIVE" and not data.get_session_labels():
             data.add_session_labels(
                 "session_id", np.arange(data.n_sessions), "categorical"
             )
 
-        alpha = model.get_alpha(data)
-        means, covs = model.get_means_covariances()
+        if hasattr(model, "get_gamma"):
+            alpha = model.get_gamma(data)
+        else:
+            alpha = model.get_alpha(data)
+        means = model.get_means()
+        covs = model.get_covariances()
         save(f"{inf_params_dir}/alp.pkl", alpha)
         save(f"{inf_params_dir}/means.npy", means)
         save(f"{inf_params_dir}/covs.npy", covs)
 
-        if model.name in ["HMM", "HIVE"]:
+        if model.config.model_name in ["HMM", "HIVE"]:
             initial_state_probs = model.get_initial_state_probs()
             trans_prob = model.get_trans_prob()
             save(f"{inf_params_dir}/initial_state_probs.npy", initial_state_probs)
             save(f"{inf_params_dir}/trans_prob.npy", trans_prob)
 
-        if model.name == "HIVE":
-            session_means, session_covs = model.get_session_means_covariances()
-            summed_embeddings = model.get_summed_embeddings()
-            embedding_weights = model.get_embedding_weights()
+        if model.config.model_name == "HIVE":
+            session_means = model.get_session_means()
+            session_covs = model.get_session_covariances()
+            summed_embeddings = model.get_session_embeddings()
+            embedding_weights = model.get_label_embeddings()
             save(f"{inf_params_dir}/session_means.npy", session_means)
             save(f"{inf_params_dir}/session_covs.npy", session_covs)
             save(f"{inf_params_dir}/summed_embeddings.npy", summed_embeddings)
@@ -1036,7 +1067,7 @@ def dual_estimation(data, output_dir: str, n_jobs: int = 1) -> None:
     alpha = load(f"{inf_params_dir}/alp.pkl")
 
     # Dual estimation
-    means, covs = model.dual_estimation(data, alpha=alpha, n_jobs=n_jobs)
+    means, covs = model.dual_estimation(data, gamma=alpha, n_jobs=n_jobs)
 
     # Save
     save(f"{dual_estimates_dir}/means.npy", means)
@@ -1892,7 +1923,7 @@ def plot_dynemo_network_summary_stats(data, output_dir: str) -> None:
         )
 
     # Get the config used to create the model
-    from osl_dynamics.models.mod_base import ModelBase
+    from osl_dynamics.models.base.model import ModelBase
 
     config, _ = ModelBase.load_config(model_dir)
 
@@ -2140,7 +2171,7 @@ def plot_burst_summary_stats(
     stc = modes.argmax_time_courses(alp)
 
     # Get the config used to create the model
-    from osl_dynamics.models.mod_base import ModelBase
+    from osl_dynamics.models.base.model import ModelBase
 
     model_config, _ = ModelBase.load_config(model_dir)
 

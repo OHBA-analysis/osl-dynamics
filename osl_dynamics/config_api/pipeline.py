@@ -100,10 +100,10 @@ def run_pipeline(
     The pipeline stops at the first function that raises an error.
     """
     if restrict is not None:
-        from osl_dynamics.inference import tf_ops
+        from osl_dynamics.utils import devices
 
-        tf_ops.select_gpu(int(restrict))
-        tf_ops.gpu_growth()
+        devices.select_gpu(int(restrict))
+        devices.gpu_growth()
 
     # Load config
     config = load_config(config)
@@ -159,10 +159,10 @@ def run_pipeline_from_file(
         GPU to use. If a str is passed it will be cast to an int.
     """
     if restrict is not None:
-        from osl_dynamics.inference import tf_ops
+        from osl_dynamics.utils import devices
 
-        tf_ops.select_gpu(int(restrict))
-        tf_ops.gpu_growth()
+        devices.select_gpu(int(restrict))
+        devices.gpu_growth()
 
     config_path = Path(config_file)
     config = config_path.read_text()

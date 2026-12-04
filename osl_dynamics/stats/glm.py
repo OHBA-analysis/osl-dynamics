@@ -244,9 +244,10 @@ def fit_ols(
     warn : bool, optional
         Log a warning when there are missing values.
     hat : float, optional
-        'Hat' variance adjustment, see :func:`hat_adjustment`. For
-        F-statistics the adjustment is applied to the denominator (the
-        residual variance times the numerator degrees of freedom).
+        'Hat' variance adjustment, see
+        :func:`~osl_dynamics.stats.glm.hat_adjustment`. For F-statistics the
+        adjustment is applied to the denominator (the residual variance times
+        the numerator degrees of freedom).
     f_contrasts : list of np.ndarray, optional
         F-contrast matrices. Shape of each is (n_rows, n_features).
 
@@ -434,7 +435,8 @@ class GLM:
         warn : bool, optional
             Log a warning when there are missing values.
         hat : float, optional
-            'Hat' variance adjustment, see :func:`hat_adjustment`.
+            'Hat' variance adjustment, see
+            :func:`~osl_dynamics.stats.glm.hat_adjustment`.
 
         Returns
         -------

@@ -24,7 +24,7 @@ DyNeMo has been used to study resting-state [2] and task [6] MEG data. It can fi
    * - Tutorials
      - :doc:`DyNeMo Training </tutorials_build/3-3_dynemo_training>`, :doc:`Selecting a Run </tutorials_build/3-4_dynemo_selecting_a_run>`, :doc:`Getting the Inferred Parameters </tutorials_build/3-5_hmm_dynemo_get_inf_params>`, :doc:`DyNeMo post-hoc analysis </tutorial_sections/dynemo_post_hoc>`
    * - Examples
-     - `Simulation <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_hmm-mvn.py>`_, `Soft mixing <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_soft-mixing.py>`_, `Long-range dependencies <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_long-range-dep1.py>`_, `MEG (TDE-DyNeMo, rest) <https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples/meg_analysis/tde-dynemo_rest>`_
+     - `Simulation <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_hmm-mvn.py>`_, `Soft mixing <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_soft-mixing.py>`_, `Long-range dependencies <https://github.com/OHBA-analysis/osl-dynamics/blob/main/examples/simulation/dynemo_long-range-dep.py>`_, `MEG (TDE-DyNeMo, rest) <https://github.com/OHBA-analysis/osl-dynamics/tree/main/examples/meg_analysis/tde-dynemo_rest>`_
 
 Generative Model
 ----------------
@@ -93,6 +93,8 @@ The inference RNN, model RNN and observation model are trained together by minim
 
 where the first term is the negative log-likelihood of the data and the second is the Kullback-Leibler (KL) divergence between the posterior and the prior from the model RNN. The expectation is estimated with samples of the logits from the posterior, using the reparameterization trick [3] so that the gradients can pass through the sampling. The parameters take gradient steps (with the Adam optimizer) on batches of sequences. A derivation of the cost function is :download:`here <images/dynemo-cost-function.pdf>`.
 
+Both RNNs only see one sequence at a time, so DyNeMo can't learn temporal dependencies longer than ``sequence_length``.
+
 .. figure:: images/dynemo-training.svg
     :class: no-scaled-link
     :width: 840
@@ -100,12 +102,12 @@ where the first term is the negative log-likelihood of the data and the second i
 
     Amortized variational inference in DyNeMo. The inference RNN predicts the posterior for the logits from the data. Samples of the logits give the mixing coefficients and the log-likelihood of the data, and are passed to the model RNN, which predicts the prior. The cost is the negative log-likelihood plus the KL divergence between the posterior and the prior.
 
-With **KL annealing** (``do_kl_annealing=True``), the KL divergence is multiplied by a factor that increases from 0 to 1 over the first ``n_kl_annealing_epochs`` epochs. The learning rate is constant during KL annealing and decays afterwards (``lr_decay``).
+With **KL annealing** (``kl_annealing=True``), the KL divergence is multiplied by a factor that increases from 0 to 1 over the first ``n_kl_annealing_epochs`` epochs. The learning rate is constant during KL annealing and decays afterwards (``learning_rate_decay``).
 
 Initialization and Hyperparameters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-We recommend initializing DyNeMo with :meth:`~osl_dynamics.models.initialization.InitializationMixin.random_subset_initialization`, which trains a few short runs on random subsets of the data and keeps the best. For example::
+We recommend initializing DyNeMo with :meth:`~osl_dynamics.models.base.InitializationMixin.random_subset_initialization`, which trains a few short runs on random subsets of the data and keeps the best. For example::
 
     from osl_dynamics.models.dynemo import Config, Model
 
@@ -119,7 +121,7 @@ We recommend initializing DyNeMo with :meth:`~osl_dynamics.models.initialization
         model_normalization="layer",
         learn_means=False,
         learn_covariances=True,
-        do_kl_annealing=True,
+        kl_annealing=True,
         kl_annealing_curve="tanh",
         kl_annealing_sharpness=10,
         n_kl_annealing_epochs=10,
@@ -134,16 +136,16 @@ We recommend initializing DyNeMo with :meth:`~osl_dynamics.models.initialization
 
 where ``data`` is a :class:`~osl_dynamics.data.Data` object.
 
-:meth:`~osl_dynamics.models.initialization.InitializationMixin.nfindr_initialization` is an alternative that starts the mode covariances from the corners of the simplex the windowed data covariances lie in (N-FINDR). Alternatively, :meth:`model.train <osl_dynamics.models.mod_base.ModelBase.train>` runs the initialization set in the config (``init_method``, ``n_init``, ``n_init_epochs`` and ``init_take``) and then ``fit``.
+:meth:`~osl_dynamics.models.base.InitializationMixin.nfindr_initialization` is an alternative that starts the mode covariances from the corners of the simplex the windowed data covariances lie in (N-FINDR). Alternatively, :meth:`model.train <osl_dynamics.models.base.ModelBase.train>` runs the initialization set in the config (``init_method``, ``n_init``, ``n_init_epochs`` and ``init_take``) and then ``fit``.
 
-We recommend training several runs and keeping the one with the lowest free energy (:meth:`model.free_energy <osl_dynamics.models.inf_mod_base.VariationalInferenceModelBase.free_energy>`, or ``best_of`` in ``model.train``), or the most typical run (:func:`~osl_dynamics.inference.modes.select_run`). See the :doc:`Selecting a Run tutorial </tutorials_build/3-4_dynemo_selecting_a_run>`.
+We recommend training several runs and keeping the one with the lowest free energy (:meth:`model.free_energy <osl_dynamics.models.base.VariationalModelBase.free_energy>`, or ``best_of`` in ``model.train``), or the most typical run (:func:`~osl_dynamics.inference.modes.select_run`). See the :doc:`Selecting a Run tutorial </tutorials_build/3-4_dynemo_selecting_a_run>`.
 
 The main hyperparameters are the number of modes (``n_modes``), ``sequence_length``, the number of units in the RNNs (``inference_n_units`` and ``model_n_units``), ``n_kl_annealing_epochs``, ``batch_size``, ``learning_rate`` and ``n_epochs``. The :doc:`FAQ </faq>` discusses how to choose them and what to do if the loss increases during training.
 
 The Mixing Coefficients
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-After training, :meth:`model.get_alpha <osl_dynamics.models.inf_mod_base.VariationalInferenceModelBase.get_alpha>` returns the mixing coefficients for each session, calculated from the mean of the posterior for the logits. Passing ``remove_edge_effects=True`` uses overlapping sequences to remove the edge effects from splitting the data into sequences. The mode means and covariances are returned by :meth:`~osl_dynamics.models.dynemo.Model.get_means_covariances`. See the :doc:`Getting the Inferred Parameters tutorial </tutorials_build/3-5_hmm_dynemo_get_inf_params>`.
+After training, :meth:`model.get_alpha <osl_dynamics.models.base.VariationalModelBase.get_alpha>` returns the mixing coefficients for each session, calculated from the mean of the posterior for the logits. Passing ``remove_edge_effects=True`` uses overlapping sequences to remove the edge effects from splitting the data into sequences. The mode means and covariances are returned by :meth:`~osl_dynamics.models.base.MVNMixin.get_means` and :meth:`~osl_dynamics.models.base.MVNMixin.get_covariances`. See the :doc:`Getting the Inferred Parameters tutorial </tutorials_build/3-5_hmm_dynemo_get_inf_params>`.
 
 Post-hoc Analysis
 -----------------
@@ -178,7 +180,7 @@ Related Models
 - :doc:`M-DyNeMo <mdynemo>` has separate mixing coefficients for power and functional connectivity.
 - :doc:`DyNeStE <dyneste>` uses DyNeMo's RNN temporal model with mutually exclusive states.
 - :mod:`DIVE <osl_dynamics.models.dive>` adds session embeddings to model inter-session variability, as :doc:`HIVE <hive>` does for the HMM.
-- :mod:`SC-DyNeMo <osl_dynamics.models.sc_dynemo>` is a single-channel version of DyNeMo.
+- :mod:`SC-DyNeMo <osl_dynamics.models.scdynemo>` is a single-channel version of DyNeMo.
 
 References
 ----------

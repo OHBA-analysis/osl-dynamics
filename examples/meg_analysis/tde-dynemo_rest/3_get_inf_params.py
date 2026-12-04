@@ -46,7 +46,8 @@ alp = model.get_alpha(data)
 pickle.dump(alp, open(f"{inf_params_dir}/alp.pkl", "wb"))
 
 # Observation model parameters
-means, covs = model.get_means_covariances()
+means = model.get_means()
+covs = model.get_covariances()
 
 np.save(f"{inf_params_dir}/means.npy", means)
 np.save(f"{inf_params_dir}/covs.npy", covs)

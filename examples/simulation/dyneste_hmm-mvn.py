@@ -1,7 +1,9 @@
 """Example script for running DyNeStE on simulated HMM-MVN data.
 
-This script should take less than a couple minutes to run and
-achieve a dice coefficient of ~0.99.
+This script should take about ten minutes to run and achieve a dice
+coefficient of ~0.99. The model is trained three times and the run with
+the lowest free energy is kept (about one training in four finds one
+state fewer, which gives a dice of ~0.8).
 """
 
 import os
@@ -48,19 +50,19 @@ config = Config(
     model_normalization="layer",
     learn_means=False,
     learn_covariances=True,
-    do_kl_annealing=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=50,
-    do_gs_annealing=True,
-    gs_annealing_curve="exp",
-    initial_gs_temperature=1.0,
-    final_gs_temperature=0.06,
-    gs_annealing_slope=0.04,
-    n_gs_annealing_epochs=120,
+    gumbel_annealing=True,
+    gumbel_annealing_curve="exp",
+    initial_gumbel_temperature=1.0,
+    final_gumbel_temperature=0.06,
+    gumbel_annealing_slope=0.04,
+    n_gumbel_annealing_epochs=120,
     batch_size=16,
     learning_rate=5e-3,
-    lr_decay=0.01,
+    learning_rate_decay=0.01,
     n_epochs=120,
 )
 
@@ -72,11 +74,14 @@ model.set_regularizers(data)
 
 # %% Train model
 
-# Initialization
-init_history = model.random_subset_initialization(data, n_init=5, n_epochs=1, take=1)
-
-# Full training
-history = model.fit(data)
+# Initialize and train three times, keeping the run with the lowest free
+# energy. Each run is saved with its training history in results/runs.
+model.train(
+    data,
+    best_of=3,
+    save_dir=f"{results_dir}/runs",
+    init_kwargs={"method": "random_subset", "n_init": 5, "n_epochs": 1, "take": 1},
+)
 
 # Save model
 model_dir = f"{results_dir}/model"
@@ -85,11 +90,6 @@ model.save(model_dir)
 # Calculate the free energy
 free_energy = model.free_energy(data)
 print("Free energy", free_energy)
-history["free_energy"] = free_energy
-
-# Save training history and free energy
-pickle.dump(init_history, open(f"{model_dir}/init_history.pkl", "wb"))
-pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 
 # %% Get inferred parameters
 
@@ -97,7 +97,8 @@ pickle.dump(history, open(f"{model_dir}/history.pkl", "wb"))
 alp = model.get_alpha(data)
 
 # Observation model parameters
-means, covs = model.get_means_covariances()
+means = model.get_means()
+covs = model.get_covariances()
 
 # Save
 inf_params_dir = f"{results_dir}/inf_params"

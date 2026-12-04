@@ -16,6 +16,8 @@ Modules
   different file formats.
 - :py:mod:`~osl_dynamics.data.task` — Utilities for epoching and working
   with task data.
+- :py:mod:`~osl_dynamics.data.sign_flipping` — Aligning the sign of each
+  channel across sessions.
 - :py:mod:`~osl_dynamics.data.tf` — TensorFlow dataset utilities (sequence
   indexing, batching, TFRecord I/O).
 
@@ -27,7 +29,19 @@ Tutorials
 - :doc:`Time-Delay Embedding </tutorials_build/1-4_data_time_delay_embedding>`
 """
 
+from typing import List, Union
+
 from osl_dynamics.data.base import Data, SessionLabels
 from osl_dynamics.data.tf import load_tfrecord_config, load_tfrecord_dataset
 
-__all__ = ["Data", "SessionLabels", "load_tfrecord_config", "load_tfrecord_dataset"]
+# Data that models accept: a Data object, a TensorFlow dataset or a list of
+# datasets (one for each session)
+TrainingData = Union[Data, "tf.data.Dataset", List["tf.data.Dataset"]]
+
+__all__ = [
+    "Data",
+    "SessionLabels",
+    "TrainingData",
+    "load_tfrecord_config",
+    "load_tfrecord_dataset",
+]

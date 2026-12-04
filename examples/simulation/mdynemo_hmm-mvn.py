@@ -2,20 +2,23 @@
 
 - Multi-dynamic version for dynemo_hmm-mvn.py
 - Should achieve a dice of ~0.99 for alpha and ~0.99 for beta.
+- The model is trained three times and the run with the lowest free energy
+  is kept (about one training in four finds one mode fewer for alpha, which
+  gives a dice of ~0.8).
 """
 
 print("Setting up")
 import os
 import numpy as np
 from osl_dynamics import data, simulation
-from osl_dynamics.inference import metrics, modes, tf_ops
+from osl_dynamics.inference import metrics, modes
 from osl_dynamics.models.mdynemo import Config, Model
-from osl_dynamics.utils import plotting
+from osl_dynamics.utils import devices, plotting
 
 os.makedirs("figures", exist_ok=True)
 
 # GPU settings
-tf_ops.gpu_growth()
+devices.gpu_growth()
 
 # Settings
 config = Config(
@@ -27,13 +30,13 @@ config = Config(
     model_n_units=64,
     model_normalization="layer",
     learn_means=True,
-    learn_stds=True,
-    learn_corrs=True,
-    do_kl_annealing=True,
+    learn_standard_deviations=True,
+    learn_correlations=True,
+    kl_annealing=True,
     kl_annealing_curve="tanh",
     kl_annealing_sharpness=10,
     n_kl_annealing_epochs=30,
-    lr_decay=0.1,
+    learning_rate_decay=0.1,
     batch_size=8,
     learning_rate=0.01,
     n_epochs=60,
@@ -64,14 +67,14 @@ model.summary()
 model.set_regularizers(training_data)
 
 print("Training model")
-history = model.fit(training_data)
+model.train(training_data, best_of=3)
 
 # Free energy = Log Likelihood - KL Divergence
 free_energy = model.free_energy(training_data)
 print(f"Free energy: {free_energy}")
 
 # Inferred mode mixing factors
-inf_alpha, inf_beta = model.get_mode_time_courses(training_data)
+inf_alpha, inf_beta = model.get_alpha(training_data)
 
 inf_alpha = modes.argmax_time_courses(inf_alpha)
 inf_beta = modes.argmax_time_courses(inf_beta)
@@ -80,7 +83,9 @@ inf_beta = modes.argmax_time_courses(inf_beta)
 sim_alpha, sim_beta = sim.state_time_course
 
 # Inferred means, stds, corrs
-inf_means, inf_stds, inf_corrs = model.get_means_stds_corrs()
+inf_means = model.get_means()
+inf_stds = model.get_standard_deviations()
+inf_corrs = model.get_correlations()
 sim_means = sim.means
 sim_stds = sim.stds
 sim_corrs = sim.corrs
