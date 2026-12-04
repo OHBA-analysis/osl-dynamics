@@ -3,8 +3,8 @@
 This module wraps the Elekta Maxfilter command-line tool for applying
 Signal Space Separation (SSS) and temporal SSS (tSSS) to MEG data.
 
-Note
-----
+Notes
+-----
 This module requires a licensed installation of Elekta/MEGIN MaxFilter.
 MaxFilter is proprietary software and is not included with osl-dynamics.
 

@@ -328,7 +328,29 @@ def prepare_markdown(app, doctree, docname):
         node.parent.remove(node)
 
 
+_module_docstrings = {}
+
+
+def keep_module_docstring(app, what, name, obj, options, lines):
+    """Store the docstring of a module or package before numpydoc formats it.
+
+    numpydoc removes the sections it does not know (e.g. Modules and
+    Tutorials).
+    """
+    if what in ("module", "package"):
+        _module_docstrings[name] = list(lines)
+
+
+def restore_module_docstring(app, what, name, obj, options, lines):
+    """Put back the docstring of a module or package as it was written."""
+    if name in _module_docstrings:
+        lines[:] = _module_docstrings.pop(name)
+
+
 def setup(app):
+    # numpydoc formats docstrings at the default priority (500)
+    app.connect("autodoc-process-docstring", keep_module_docstring, priority=100)
+    app.connect("autodoc-process-docstring", restore_module_docstring, priority=900)
     app.connect("autoapi-skip-member", document_configs)
     app.connect("autoapi-skip-member", skip_undocumented)
     app.connect("autoapi-skip-member", skip_reexported)

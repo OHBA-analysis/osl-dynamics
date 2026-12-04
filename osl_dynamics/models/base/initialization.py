@@ -427,7 +427,7 @@ class InitializationMixin:
         the model is then trained for a few epochs with different random
         subsets of the training dataset, each starting from these
         covariances. The best model is kept and a later :code:`reset()`
-        returns to its covariances.
+        returns to the N-FINDR covariances.
 
         Assumes zero-mean data (the means are not initialized). If the
         covariances are not learned or :code:`initial_covariances` were

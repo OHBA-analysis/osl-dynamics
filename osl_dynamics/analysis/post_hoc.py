@@ -823,9 +823,8 @@ def partial_covariances(
         Matrix of partial covariance (multiple regression parameter estimates,
         :math:`\beta`). Shape is (n_states, n_channels).
 
-    Note
-    ----
-
+    Notes
+    -----
     - The regression is done separately for each channel.
     - State/mode time courses are variance normalized so that all amplitude
       info goes into the partial covariances, :math:`\beta_i`.

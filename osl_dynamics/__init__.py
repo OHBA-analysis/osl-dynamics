@@ -1,3 +1,24 @@
+"""Models and analysis tools for dynamics in neuroimaging data.
+
+Subpackages
+-----------
+- :py:mod:`~osl_dynamics.meeg` — M/EEG preprocessing, source reconstruction
+  and parcellation.
+- :py:mod:`~osl_dynamics.data` — Loading and preparing data.
+- :py:mod:`~osl_dynamics.models` — Generative models (HMM, DyNeMo, etc.).
+- :py:mod:`~osl_dynamics.inference` — Layers, callbacks and utilities used
+  by the models.
+- :py:mod:`~osl_dynamics.analysis` — Post-hoc analysis of inferred
+  state/mode dynamics (spectra, power maps, connectivity, summary
+  statistics).
+- :py:mod:`~osl_dynamics.stats` — Statistical significance testing.
+- :py:mod:`~osl_dynamics.simulation` — Simulated time series data.
+- :py:mod:`~osl_dynamics.config_api` — Running pipelines from a config.
+- :py:mod:`~osl_dynamics.files` — Data files (parcellations, masks,
+  surfaces).
+- :py:mod:`~osl_dynamics.utils` — Plotting and helper functions.
+"""
+
 import logging
 import os
 from importlib.metadata import PackageNotFoundError, version

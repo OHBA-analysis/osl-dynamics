@@ -16,6 +16,8 @@ Modules
   different file formats.
 - :py:mod:`~osl_dynamics.data.task` — Utilities for epoching and working
   with task data.
+- :py:mod:`~osl_dynamics.data.sign_flipping` — Aligning the sign of each
+  channel across sessions.
 - :py:mod:`~osl_dynamics.data.tf` — TensorFlow dataset utilities (sequence
   indexing, batching, TFRecord I/O).
 

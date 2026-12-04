@@ -1175,8 +1175,8 @@ class MAR(ObservationModel):
         Covariance of the error :math:`\epsilon_t`. Shape must be
         (n_states, n_channels) or (n_states, n_channels, n_channels).
 
-    Note
-    ----
+    Notes
+    -----
     This model is also known as VAR or MVAR.
     """
 

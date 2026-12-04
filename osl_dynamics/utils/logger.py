@@ -127,14 +127,17 @@ class MEEGSessionLogger:
     log_dir : str
         Directory to write log files to.
 
-    Usage
-    -----
-    with MEEGSessionLogger("sub-01_task-rest", log_dir="logs") as logger:
-        logger.log("Filtering...")
-        raw.resample(250)  # verbose output goes to log file only
-        logger.log("Done.")
+    Examples
+    --------
+    .. code-block:: python
 
-    Screen output:
+        with MEEGSessionLogger("sub-01_task-rest", log_dir="logs") as logger:
+            logger.log("Filtering...")
+            raw.resample(250)  # verbose output goes to log file only
+            logger.log("Done.")
+
+    Screen output::
+
         [sub-01_task-rest] Filtering...
         [sub-01_task-rest] Done.
     """

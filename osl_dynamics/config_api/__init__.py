@@ -36,8 +36,9 @@ Remember to activate the ``osld`` conda environment first.
 
 Modules
 -------
-- :py:mod:`~osl_dynamics.config_api.pipeline` — :py:func:`run_pipeline` for
-  executing a config.
+- :py:mod:`~osl_dynamics.config_api.pipeline` —
+  :py:func:`~osl_dynamics.config_api.pipeline.run_pipeline` for executing a
+  config.
 - :py:mod:`~osl_dynamics.config_api.wrappers` — Wrapper functions for each
   pipeline step.
 
