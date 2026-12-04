@@ -15,10 +15,29 @@ build:
       - git fetch --all --tags || true
     build:
       html:
-        # Sphinx writes its output to a file and the end of it is shown
-        # afterwards. A stalled build is stopped after 600 seconds, before
-        # Read the Docs ends it without showing any output.
-        - cd doc && timeout --signal=KILL 600 python -m sphinx -T -b html -d _build/doctrees -D language=en . $READTHEDOCS_OUTPUT/html > sphinx.log 2>&1; status=$?; tail -n 300 sphinx.log; exit $status
+        # Sphinx runs in the background and the state of the build is
+        # printed every 30 seconds, so that a stalled build shows where
+        # it stopped (a command that never returns shows no output).
+        - bash doc/_rtd/start.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/snapshot.sh
+        - bash doc/_rtd/finish.sh
 
 sphinx:
   configuration: doc/conf.py

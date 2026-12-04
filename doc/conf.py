@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -52,6 +53,10 @@ BUILD_TIME = 550
 
 sys.stdout.reconfigure(line_buffering=True)
 faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
+
+# kill -USR1 prints the traceback of every thread (see doc/_rtd/snapshot.sh)
+if hasattr(signal, "SIGUSR1"):
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
 
 # -- Parcellation pages --------------------------------------------------------
 
