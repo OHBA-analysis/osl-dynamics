@@ -45,9 +45,9 @@ MARKDOWN_BUILD = tags.has("sphinx_llm_markdown")
 
 # Seconds after which the build is stopped with a traceback of every thread.
 # On Read the Docs the output of the build is written to a file and shown
-# afterwards (see .readthedocs.yaml), which also stops a build after 1150
+# afterwards (see .readthedocs.yaml), which also stops a build after 600
 # seconds: a build ended by Read the Docs itself shows no output.
-BUILD_TIME = 1100
+BUILD_TIME = 550
 
 sys.stdout.reconfigure(line_buffering=True)
 faulthandler.dump_traceback_later(BUILD_TIME, exit=True)
