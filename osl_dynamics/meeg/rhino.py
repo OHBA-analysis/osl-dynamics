@@ -396,8 +396,13 @@ def extract_surfaces(
             "mri_file needs to have a .nii, .nii.gz, .hdr or .mgz extension"
         )
 
-    # Copy MRI to new file for modification
+    # Copy MRI to new file for modification. NaNs (e.g. in a defaced region)
+    # make FSL's bet segfault, so set them to zero
     img = nib.load(mri_file)
+    data = img.get_fdata()
+    if np.isnan(data).any():
+        print("Setting nans in the MRI to zero")
+        img = img.__class__(np.nan_to_num(data), img.affine, img.header)
     nib.save(img, surfaces.mri_file)
 
     if crop_fov:
@@ -509,11 +514,6 @@ def extract_surfaces(
     # ------------------------------------------------------
     # 2) Use BET to skull strip MRI so that FLIRT works well
     # ------------------------------------------------------
-
-    # Check MRI doesn't contain nans
-    # (this can cause segmentation faults with FSL's bet)
-    if _check_nii_for_nan(surfaces.mri_file):
-        print("WARNING: nan found in MRI file.")
 
     print("Running BET pre-FLIRT...")
 
@@ -3189,13 +3189,6 @@ def _get_sform(nii_file: str) -> Transform:
         )
     sform = mne.Transform("mri_voxel", "mri", sform)
     return sform
-
-
-def _check_nii_for_nan(filename: str) -> bool:
-    """Check nii file for nans."""
-    img = nib.load(filename)
-    data = img.get_fdata()
-    return np.isnan(data).any()
 
 
 def _get_flirt_xform_between_axes(from_nii: str, target_nii: str) -> np.ndarray:
