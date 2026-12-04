@@ -144,7 +144,7 @@ def train_hmm(
         np.save(os.path.join(model_dir, "osld_pca_components.npy"), pca)
 
     out = _states(model, d, n_in, offset, sampling_frequency)
-    means, covs = model.get_means_covariances()
+    means, covs = model.get_means(), model.get_covariances()
     out.update(
         free_energy=float(model.free_energy(d)),
         initial_state_probs=np.asarray(model.get_initial_state_probs()),
@@ -308,7 +308,7 @@ def _states(model, d, n_in, offset, sampling_frequency):
     from osl_dynamics.inference import modes
 
     K = model.config.n_states
-    alpha = _sessions(model.get_alpha(d))
+    alpha = _sessions(model.get_gamma(d))
     vpath = _sessions(model.get_viterbi_path(d))
     stats = {
         "fractional_occupancy": np.reshape(
