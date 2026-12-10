@@ -72,22 +72,17 @@ def lcmv_beamformer(
         'max-power-pre-weight-norm' picks the orientation that maximizes the
         power of the unit-gain beamformer, (l^T C^-1 l)^-1, i.e. before weight
         normalization; use reduce_rank=True with this option for MEG.
-    rank : dict
-        Calculate the rank only for a subset of channel types, and
-        explicitly specify the rank for the remaining channel types.
-        This can be extremely useful if you already know the rank of (part
-        of) your data, for instance in case you have calculated it earlier.
-        This parameter must be a dictionary whose keys correspond to channel
-        types in the data (e.g. 'meg', 'mag', 'grad', 'eeg'), and whose
-        values are integers representing the respective ranks. For example,
-        {'mag': 90, 'eeg': 45} will assume a rank of 90 and 45 for
-        magnetometer data and EEG data, respectively.
-        The ranks for all channel types present in the data, but not
-        specified in the dictionary will be estimated empirically. That is,
-        if you passed a dataset containing magnetometer, gradiometer, and
-        EEG data together with the dictionary from the previous example,
-        only the gradiometer rank would be determined, while the specified
-        magnetometer and EEG ranks would be taken for granted.
+    rank : str | dict
+        Rank of the data covariance. 'info' (the default) reads it from the
+        recording's info: the MaxFilter rank after SSS, else the number of
+        channels less the projectors. A dict gives it per channel type:
+        'meg' when magnetometers and gradiometers are used together, else
+        'mag', 'grad' or 'eeg'; for example {'meg': 64} or {'eeg': 45}.
+        The rank must not exceed the rank of the data. MaxFilter, ICA (one
+        per removed component), EEG average referencing and interpolated
+        channels all lower it, so after ICA the MaxFilter rank in info is too
+        high and the rank must be given. A rank above that of the data is an
+        error that names the rank of the data.
     noise_rank : dict | None | 'full' | 'info'
         This controls the rank computation that can be read from the measurement
         info or estimated from the data. When a noise covariance is used for
@@ -529,6 +524,38 @@ def plot_bilateral_pairs(
         plt.close(fig)
 
 
+def _check_data_rank(
+    data_cov: mne.Covariance, rank: str | dict, info: mne.Info
+) -> dict[str, int]:
+    """Rank of the data covariance per channel type, as the inverse uses it.
+
+    MNE takes a requested rank on trust. One above the rank of the data (e.g.
+    the MaxFilter rank from info after ICA removed components) makes the
+    inverse use eigenvalues that carry no signal, which changes the weights
+    without any warning. A dict keyed by a channel type MNE does not use
+    (e.g. 'mag' when magnetometers and gradiometers are used together, which
+    have a single 'meg' rank) is silently ignored and an estimate used.
+    """
+    estimated = mne.compute_rank(data_cov, rank=None, info=info, verbose=False)
+    if isinstance(rank, dict) and set(rank) - set(estimated):
+        raise ValueError(
+            f"rank has keys {sorted(rank)} but the data has the channel types "
+            f"{sorted(estimated)}. Use these as keys; magnetometers and "
+            "gradiometers used together have a single 'meg' rank."
+        )
+    data_rank = mne.compute_rank(data_cov, rank=rank, info=info, verbose=False)
+    for ch_type, r in data_rank.items():
+        if r > estimated[ch_type]:
+            raise ValueError(
+                f"rank={rank!r} gives a {ch_type} rank of {r} but the {ch_type} "
+                f"data has rank {estimated[ch_type]}. MaxFilter, ICA (one per "
+                "removed component), EEG average referencing and interpolated "
+                f"channels all lower the rank. Pass rank={{'{ch_type}': "
+                f"{estimated[ch_type]}}} or lower."
+            )
+    return data_rank
+
+
 def _default_reduce_rank(chantypes: list[str]) -> bool:
     """Reduce the leadfield rank for MEG-only data, not when EEG is included."""
     return "eeg" not in chantypes
@@ -709,7 +736,7 @@ def _make_lcmv(
     info = mne.pick_info(
         info, mne.utils._check_info_inv(info, fwd, data_cov, noise_cov)
     )
-    data_rank = mne.compute_rank(data_cov, rank=rank, info=info)
+    data_rank = _check_data_rank(data_cov, rank, info)
     data_rank_total = sum(data_rank.values())
     noise_info = mne._fiff.meas_info._simplify_info(info) if noise_cov["diag"] else info
     noise_rank = mne.compute_rank(noise_cov, rank=noise_rank, info=noise_info)
