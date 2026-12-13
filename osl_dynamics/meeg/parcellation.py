@@ -29,17 +29,20 @@ class Parcellation:
 
     Parameters
     ----------
-    file : str
-        Path to parcellation file.
+    file : str or nib.Nifti1Image
+        Path to parcellation file, or a parcellation that is already loaded.
     """
 
-    def __init__(self, file: str | Parcellation) -> None:
+    def __init__(self, file: str | nib.Nifti1Image | Parcellation) -> None:
         if isinstance(file, Parcellation):
             self.__dict__.update(file.__dict__)
             return
-        self.file = files.check_exists(file, files.parcellation.directory)
-
-        parcellation = nib.load(self.file)
+        if isinstance(file, nib.Nifti1Image):
+            self.file = None
+            parcellation = file
+        else:
+            self.file = files.check_exists(file, files.parcellation.directory)
+            parcellation = nib.load(self.file)
 
         if parcellation.ndim == 3:
             # Make sure parcellation is 4D and contains 1 for
@@ -282,11 +285,11 @@ def parcellate(
 
 def parcellate_lcmv(
     session: Session,
-    parcellation_file: str,
+    parcellation_file: str | Parcellation | list[str | Parcellation],
     orthogonalization: str | None = None,
     data: str | mne.io.Raw | mne.Epochs | None = None,
     reject_by_annotation: str | None = "omit",
-) -> np.ndarray:
+) -> np.ndarray | list[np.ndarray]:
     """Calculate parcel time courses from sensor data with the LCMV filters.
 
     This gives the same result as :func:`source_recon.apply_lcmv_beamformer
@@ -301,9 +304,10 @@ def parcellate_lcmv(
     ----------
     session : Session
         Files of the session.
-    parcellation_file : str
-        Path to parcellation file (in MNI space). The weights must be
-        non-negative.
+    parcellation_file : str or Parcellation or list
+        Path to parcellation file (in MNI space), or a Parcellation. The
+        weights must be non-negative. Pass a list to use several
+        parcellations, which only reads and whitens the sensor data once.
     orthogonalization : str, optional
         Method for orthogonalizing the data. Can be None or 'symmetric'.
     data : str | mne.io.Raw | mne.Epochs, optional
@@ -315,8 +319,9 @@ def parcellate_lcmv(
 
     Returns
     -------
-    parcel_data : np.ndarray
+    parcel_data : np.ndarray or list of np.ndarray
         Parcellated data. Shape is (parcels, time) or (parcels, time, epochs).
+        A list with one array per parcellation if parcellation_file is a list.
     """
     print("")
     print("Parcellating data")
@@ -325,10 +330,10 @@ def parcellate_lcmv(
     if orthogonalization not in [None, "symmetric"]:
         raise ValueError("orthogonalization must be None or 'symmetric'.")
 
-    parcellation_file = files.check_exists(
-        parcellation_file, files.parcellation.directory
-    )
-    print(f"Using parcellation: {parcellation_file}")
+    several = isinstance(parcellation_file, (list, tuple))
+    parcellations = [
+        Parcellation(p) for p in (parcellation_file if several else [parcellation_file])
+    ]
 
     from osl_dynamics.meeg import source_recon
 
@@ -355,7 +360,6 @@ def parcellate_lcmv(
         )
     W = np.zeros((len(voxel_coords), filters["weights"].shape[1]))
     W[fwd["src"][0]["vertno"]] = filters["weights"]
-    parcellation = _sample_parcellation(parcellation_file, voxel_coords)
 
     # Covariance of the dipoles is W @ C @ W.T
     data_mean = np.mean(data, axis=1)
@@ -364,22 +368,32 @@ def parcellate_lcmv(
     def voxel_cov(inds):
         return W[inds] @ data_cov @ W[inds].T
 
-    voxel_weightings = _get_parcel_weights(
-        voxel_cov, parcellation, parcellation_file, voxel_coords
-    )
+    parcel_data = []
+    for parcellation in parcellations:
+        name = parcellation.file or f"{parcellation.n_parcels} parcels"
+        print(f"Using parcellation: {name}")
 
-    # Spatial filter for each parcel, shape is (parcels, channels)
-    parcel_filters = voxel_weightings.T @ W
-    parcel_data = parcel_filters @ data - (parcel_filters @ data_mean)[:, None]
+        voxel_weightings = _get_parcel_weights(
+            voxel_cov,
+            _sample_parcellation(parcellation, voxel_coords),
+            parcellation,
+            voxel_coords,
+        )
 
-    if epochs_shape is not None:
-        parcel_data = parcel_data.reshape(-1, *epochs_shape)
+        # Spatial filter for each parcel, shape is (parcels, channels)
+        parcel_filters = voxel_weightings.T @ W
+        x = parcel_filters @ data - (parcel_filters @ data_mean)[:, None]
 
-    # Orthogonalization
-    if orthogonalization == "symmetric":
-        parcel_data = symmetric_orthogonalization(parcel_data, maintain_magnitudes=True)
+        if epochs_shape is not None:
+            x = x.reshape(-1, *epochs_shape)
 
-    return parcel_data
+        # Orthogonalization
+        if orthogonalization == "symmetric":
+            x = symmetric_orthogonalization(x, maintain_magnitudes=True)
+
+        parcel_data.append(x)
+
+    return parcel_data if several else parcel_data[0]
 
 
 def save_as_fif(
