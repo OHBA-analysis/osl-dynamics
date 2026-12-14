@@ -528,11 +528,14 @@ def plot_psds(
     if "epo.fif" in parc_fif:
         epochs = mne.read_epochs(parc_fif)
         fs = epochs.info["sfreq"]
-        parc_ts = epochs.get_data(picks="misc")
+        parc_ts = epochs.get_data(picks=records.resolve_picks(epochs.info, "misc"))
     else:
         raw = mne.io.read_raw_fif(parc_fif)
         fs = raw.info["sfreq"]
-        parc_ts = raw.get_data(picks="misc", reject_by_annotation="omit")
+        parc_ts = raw.get_data(
+            picks=records.resolve_picks(raw.info, "misc"),
+            reject_by_annotation="omit",
+        )
 
     if parc_ts.ndim == 3:
         # Calculate PSD for each epoch individually and average.
@@ -602,10 +605,13 @@ def save_qc_plots(
     # Load data and compute PSD once
     if "epo.fif" in parc_fif:
         parc_raw = mne.read_epochs(parc_fif)
-        parc_ts = parc_raw.get_data(picks="misc")
+        parc_ts = parc_raw.get_data(picks=records.resolve_picks(parc_raw.info, "misc"))
     else:
         parc_raw = mne.io.read_raw_fif(parc_fif)
-        parc_ts = parc_raw.get_data(picks="misc", reject_by_annotation="omit")
+        parc_ts = parc_raw.get_data(
+            picks=records.resolve_picks(parc_raw.info, "misc"),
+            reject_by_annotation="omit",
+        )
 
     fs = parc_raw.info["sfreq"]
     f, psd = scipy.signal.welch(parc_ts, fs=fs, nperseg=fs, nfft=fs * 2)

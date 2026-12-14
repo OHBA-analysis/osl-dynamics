@@ -14,6 +14,24 @@ from mne_icalabel import label_components
 from scipy import stats
 from scipy.ndimage import uniform_filter1d
 
+from osl_dynamics.utils import records
+
+
+def _misc_picks(info: mne.Info) -> np.ndarray:
+    """Indices of the misc channels to use, without bad channels.
+
+    For parcel or state time courses, only the parcel or state channels
+    (see :func:`osl_dynamics.utils.records.data_picks`), not other misc
+    channels such as a response pad; otherwise all misc channels.
+    """
+    names = records.data_picks(info)
+    if names is None:
+        return mne.pick_types(info, misc=True, exclude="bads")
+    return np.array(
+        [info["ch_names"].index(ch) for ch in names if ch not in info["bads"]],
+        dtype=int,
+    )
+
 
 def detect_bad_segments(
     raw: mne.io.Raw,
@@ -32,7 +50,8 @@ def detect_bad_segments(
     raw : mne.io.Raw
         MNE Raw object.
     picks : str or list of str
-        Channel type to pick.
+        Channel type to pick. For parcel or state time courses, 'misc' picks only the parcel or
+        state channels (see :func:`osl_dynamics.utils.records.data_picks`).
     mode : str, optional
         None or 'diff' to take the difference fo the time series
         before detecting bad segments.
@@ -84,7 +103,7 @@ def detect_bad_segments(
     elif picks == "ecg":
         chs = mne.pick_types(raw.info, ecg=True, ref_meg=ref_meg, exclude="bads")
     elif picks == "misc":
-        chs = mne.pick_types(raw.info, misc=True, exclude="bads")
+        chs = _misc_picks(raw.info)
     else:
         raise NotImplementedError(f"picks={picks} not available.")
 
@@ -172,7 +191,9 @@ def detect_bad_channels(
     raw : mne.io.Raw
         MNE raw object.
     picks : str
-        Channel types to pick. See Notes for recommendations.
+        Channel types to pick. See Notes for recommendations. For parcel or
+        state time courses, 'misc' picks only the parcel or state channels
+        (see :func:`osl_dynamics.utils.records.data_picks`).
     ref_meg : str, optional
         ref_meg argument to pass with mne.pick_types.
     significance_level : float, optional
@@ -216,7 +237,7 @@ def detect_bad_channels(
     elif picks == "ecg":
         ch_inds = mne.pick_types(raw.info, ecg=True, ref_meg=ref_meg, exclude="bads")
     elif picks == "misc":
-        ch_inds = mne.pick_types(raw.info, misc=True, exclude="bads")
+        ch_inds = _misc_picks(raw.info)
     else:
         raise NotImplementedError(f"picks={picks} not available.")
 
