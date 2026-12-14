@@ -396,6 +396,15 @@ def parcellate_lcmv(
     return parcel_data if several else parcel_data[0]
 
 
+def _parcel_names(n_parcels: int) -> list[str]:
+    """Channel names of parcel time courses, ``parcel_0, ..., parcel_{n-1}``.
+
+    osl-ephys uses the same names, so either package can tell the parcel
+    channels apart from other misc channels.
+    """
+    return [f"parcel_{i}" for i in range(n_parcels)]
+
+
 def save_as_fif(
     parcel_data: np.ndarray,
     raw: str | mne.io.Raw | mne.Epochs,
@@ -433,7 +442,7 @@ def save_as_fif(
         parc_raw = convert_to_mne_raw(
             parcel_data,
             raw,
-            ch_names=[f"parcel_{i}" for i in range(parcel_data.shape[0])],
+            ch_names=_parcel_names(parcel_data.shape[0]),
             extra_chans=extra_chans,
         )
         parc_raw.save(filename, overwrite=True)
@@ -966,7 +975,7 @@ def convert_to_mne_raw(
         Timing, annotations, filter settings, description and extra channels
         are copied from this object.
     ch_names : list of str, optional
-        Channel names. Defaults to ``channel_0, ..., channel_{n-1}``.
+        Channel names. Defaults to ``parcel_0, ..., parcel_{n-1}``.
     extra_chans : str or list of str, optional
         Extra channel types (e.g. ``"stim"``, ``"emg"``) to copy from
         ``raw``. Defaults to ``None`` (no extra channels).
@@ -995,7 +1004,7 @@ def convert_to_mne_raw(
 
     # Create Info and Raw objects
     if ch_names is None:
-        ch_names = [f"channel_{i}" for i in range(full_data.shape[0])]
+        ch_names = _parcel_names(full_data.shape[0])
     new_info = mne.create_info(
         ch_names=ch_names,
         ch_types="misc",
@@ -1070,7 +1079,7 @@ def _convert2mne_epochs(
 
     # Create parc info
     if parcel_names is None:
-        parcel_names = [f"parcel_{i}" for i in range(parc_data.shape[0])]
+        parcel_names = _parcel_names(parc_data.shape[0])
 
     parc_info = mne.create_info(
         ch_names=parcel_names, ch_types="misc", sfreq=info["sfreq"]
