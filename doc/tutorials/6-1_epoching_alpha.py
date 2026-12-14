@@ -53,7 +53,7 @@ alp = alp[0]
 parc_fif = "src/sub01_run01/sflip_parc-raw.fif"
 
 # Convert the state/mode time courses to mne.io.Raw format
-alp_raw = modes.convert_to_mne_raw(alp, parc_fif, n_embeddings=15)
+alp_raw = modes.convert_to_mne_raw(alp, parc_fif, n_embeddings=15, model="HMM")
 
 # Save
 os.makedirs("results/alphas", exist_ok=True)
@@ -63,6 +63,7 @@ alp_raw.save("results/alphas/sub01_run01_alpha-raw.fif", overwrite=True)
 # Note:
 # - If the parcellated data fif file contains a 'stim' channel, it will automatically be transferred to the `alp_raw` object. This is useful because the stim channel will be used to find events.
 # - If you used time-delay embedding or a moving average when you prepared the data, then you need to pass `n_embeddings` or `n_window` respectively to `convert_to_mne_raw` to correctly account for the time points that are trimmed from the data.
+# - The state time courses, the model (`model`) and the parcellation of the data they were inferred from are recorded in the description of `alp_raw`, so that osl-dynamics and osl-ephys do not take the `alpha_<i>` channels for parcel data.
 #
 # Get the epoched data
 # ^^^^^^^^^^^^^^^^^^^^

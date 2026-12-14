@@ -9,7 +9,9 @@ line)::
     %% parcellation start %% {"section": "parcellation", ...} %% parcellation end %%
 
 The block is one line of JSON, tagged with its section. A ``parcellation``
-block records the atlas and the channels that hold the parcel time courses.
+block records the atlas and the channels that hold the parcel time courses;
+a ``dynamics`` block records the state or mode time courses inferred from
+them (see :func:`osl_dynamics.inference.modes.convert_to_mne_raw`).
 The records are those of osl-ephys (``osl_ephys.pipeline.provenance``), so
 the files written by either package are understood by the other.
 """

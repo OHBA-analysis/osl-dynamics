@@ -60,7 +60,7 @@ tmax = 5
 # Epoch the state time course
 epochs = []
 for s, p in zip(stc, parc_files):
-    raw = modes.convert_to_mne_raw(s, p, n_embeddings=15)
+    raw = modes.convert_to_mne_raw(s, p, n_embeddings=15, model="HMM")
     events = mne.find_events(raw, min_duration=0.005, verbose=False)
     e = mne.Epochs(
         raw,
