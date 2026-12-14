@@ -80,6 +80,8 @@ def process_session(session):
         session_files.preproc_file,
         filename=str(outdir / session_id / "lcmv-parc-raw.fif"),
         extra_chans="stim",
+        parcellation_file=parcellation_file,
+        orthogonalization="symmetric",
     )
 
 

@@ -396,6 +396,8 @@ The output of this script is written to ``derivatives/``.
 #             preproc_file,
 #             extra_chans="stim",
 #             filename=parc_fif,
+#             parcellation_file=parcellation_file,
+#             orthogonalization="symmetric",
 #         )
 #
 #         parcellation.save_qc_plots(
@@ -449,7 +451,14 @@ The output of this script is written to ``derivatives/``.
 #         template_cov="template_cov.npy",
 #     )
 #
-#     parcellation.save_as_fif(parcel_data, preproc_file, extra_chans="stim", filename=parc_fif)
+#     parcellation.save_as_fif(
+#         parcel_data,
+#         preproc_file,
+#         extra_chans="stim",
+#         filename=parc_fif,
+#         parcellation_file=parcellation_file,
+#         orthogonalization="symmetric",
+#     )
 #
 # If you have already saved the parcellated fifs, you can instead flip them
 # as a separate step with :func:`sign_flipping.sign_flip_mne_raw

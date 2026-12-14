@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from nilearn import plotting as nilearn_plotting
 
 from osl_dynamics import files
-from osl_dynamics.utils import misc
+from osl_dynamics.utils import misc, records
 from osl_dynamics.meeg.session import (
     Session,
     check_up_to_date,
@@ -410,8 +410,16 @@ def save_as_fif(
     raw: str | mne.io.Raw | mne.Epochs,
     filename: str,
     extra_chans: str | list[str] | None = None,
+    parcellation_file: str | Parcellation | None = None,
+    orthogonalization: str | None = None,
+    source_method: str = "lcmv",
 ) -> None:
     """Save parcellated data as a fif file.
+
+    The parcellation is recorded in the description of the fif file, as
+    osl-ephys records it (see :mod:`osl_dynamics.utils.records`), so that
+    both packages can tell the parcel channels apart from other misc
+    channels and know the atlas.
 
     Parameters
     ----------
@@ -426,26 +434,73 @@ def save_as_fif(
         Extra channels, e.g. 'stim' or 'emg', to include in the parc_raw object.
         Defaults to 'stim'. stim channels are always added to parc_raw if they
         are present in raw.
+    parcellation_file : str or Parcellation, optional
+        The parcellation used to calculate parcel_data (only its file name is
+        recorded). If None, the atlas recorded in raw is kept, e.g. when
+        parcel data is saved again after sign flipping; if raw records none,
+        the parcellation file is recorded as unknown.
+    orthogonalization : str, optional
+        The orthogonalization applied to parcel_data: None or 'symmetric'.
+    source_method : str, optional
+        How the source time courses were calculated.
     """
     print(f"Saving {filename}")
 
     raw = read_data(raw, preload=False)
+    n_parcels = parcel_data.shape[0]
     if isinstance(raw, mne.BaseEpochs):
         # Save as a MNE Epochs object
-        parc_epo = _convert2mne_epochs(parcel_data, raw)
-        parc_epo.save(filename, overwrite=True)
-
+        parc = _convert2mne_epochs(parcel_data, raw)
     else:
         # Save as a MNE Raw object
         if extra_chans is None:
             extra_chans = "stim"
-        parc_raw = convert_to_mne_raw(
+        parc = convert_to_mne_raw(
             parcel_data,
             raw,
-            ch_names=_parcel_names(parcel_data.shape[0]),
+            ch_names=_parcel_names(n_parcels),
             extra_chans=extra_chans,
         )
-        parc_raw.save(filename, overwrite=True)
+    _record_parcellation(
+        parc.info, n_parcels, parcellation_file, orthogonalization, source_method
+    )
+    parc.save(filename, overwrite=True)
+
+
+def _record_parcellation(
+    info: mne.Info,
+    n_parcels: int,
+    parcellation_file: str | Parcellation | None,
+    orthogonalization: str | None,
+    source_method: str | None,
+) -> None:
+    """Record the parcellation of parcel time courses in their info.
+
+    Appends a parcellation block to ``info["description"]`` with the atlas
+    and the channels of the parcel time courses, as osl-ephys's
+    ``record_parcellation`` does. If the parcellation file is not known, the
+    atlas recorded in the description (copied from the data the parcel time
+    courses were saved with) is kept, or else the file is recorded as null.
+    """
+    if isinstance(parcellation_file, Parcellation):
+        parcellation_file = parcellation_file.file
+    recorded = records.read_blocks(info, "parcellation")
+    if parcellation_file is None and recorded and recorded[-1].get("atlas"):
+        atlas = {**recorded[-1]["atlas"], "n_parcels": n_parcels}
+    else:
+        atlas = {
+            "parcellation_file": (
+                None if parcellation_file is None else Path(str(parcellation_file)).name
+            ),
+            "freesurfer": False,
+            "n_parcels": n_parcels,
+            "source_method": source_method,
+            "orthogonalization": orthogonalization,
+        }
+    entry = records.new_record(
+        "parcellation", atlas=atlas, channels=_parcel_names(n_parcels)
+    )
+    records.add_block(info, entry)
 
 
 def plot_psds(
