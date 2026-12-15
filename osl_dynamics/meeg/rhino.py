@@ -2419,8 +2419,8 @@ def forward_model(
     gridstep: int = 8,
     mindist: float = 4.0,
     exclude: float = 0.0,
-    eeg: bool = False,
-    meg: bool = True,
+    eeg: bool | None = None,
+    meg: bool | None = None,
     verbose: bool = False,
 ) -> None:
     """Compute forward model.
@@ -2448,9 +2448,12 @@ def forward_model(
         Exclude points closer than this distance (mm) from the center of mass of
         the bounding surface.
     eeg : bool, optional
-        Whether to compute forward model for EEG sensors.
+        Whether to compute forward model for EEG sensors. By default, when
+        the data has EEG channels and the model is 'Triple Layer' (EEG
+        needs the scalp and skull surfaces), or when it has no MEG channels.
     meg : bool, optional
-        Whether to compute forward model for MEG sensors.
+        Whether to compute forward model for MEG sensors. By default, when
+        the data has MEG channels.
     """
     print()
     print("Calculating forward model")
@@ -2476,6 +2479,7 @@ def forward_model(
     )
 
     info, head_mri_t = _read_head_model(session)
+    meg, eeg = _sensor_types(info, model, meg, eeg)
     fwd = _make_fwd_solution(
         info,
         head_mri_t,
@@ -3008,6 +3012,25 @@ def _mni_to_scaledmri(session: Session, coords_mni: np.ndarray) -> np.ndarray:
     head_scaledmri_t = read_trans(session.coreg.head_scaledmri_t_file)["trans"]
     xform = head_scaledmri_t @ np.linalg.inv(head_mri_t)
     return _xform_points(xform, coords_mri.T).T
+
+
+def _sensor_types(
+    info: mne.Info, model: str, meg: bool | None = None, eeg: bool | None = None
+) -> tuple[bool, bool]:
+    """The sensor types the forward model is for: those given, else those the
+    data has. EEG needs the three-layer model, so with MEG channels and a
+    single layer the EEG channels are left out."""
+    types = set(info.get_channel_types())
+    if meg is None:
+        meg = bool(types & {"mag", "grad"})
+    if eeg is None:
+        eeg = "eeg" in types and (model == "Triple Layer" or not meg)
+    if not (meg or eeg):
+        raise ValueError(
+            f"The data has no MEG or EEG channels to compute a forward model for "
+            f"(channel types: {sorted(types)})."
+        )
+    return meg, eeg
 
 
 def _read_head_model(session: Session) -> tuple[mne.Info, Transform]:
