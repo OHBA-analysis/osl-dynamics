@@ -14,10 +14,10 @@ You can use osl-dynamics to:
 - **Estimate spectra** using multitaper and regression-based methods, or wavelet transforms.
 - **Detect oscillatory bursts**.
 - **Test for statistical significance** with GLM permutation tests: maximum statistic, cluster-based and TFCE corrections, with covariates.
-- **Preprocess and source reconstruct M/EEG data**: preprocessing, coregistration, beamforming and parcellation.
+- **Preprocess and source reconstruct M/EEG data**: preprocessing, coregistration, beamforming and parcellation. For a configurable pipeline over a whole dataset, run in parallel with a quality control report, use [osl-ephys](https://github.com/OHBA-analysis/osl-ephys); the two toolboxes share the same source reconstruction and read each other's files.
 - **Simulate time series data** from HMMs, sinusoidal oscillators and autoregressive models.
 
-osl-dynamics works with [MNE-Python](https://mne.tools): a typical M/EEG workflow preprocesses, source reconstructs and parcellates data first, then models the dynamics of the parcel time courses. Data can be loaded from NumPy (`.npy`), MATLAB (`.mat`), text (`.txt`) or MNE (`.fif`) files.
+osl-dynamics works with [MNE-Python](https://mne.tools): a typical M/EEG workflow preprocesses, source reconstructs and parcellates data first, in osl-dynamics or with osl-ephys, then models the dynamics of the parcel time courses. Data can be loaded from NumPy (`.npy`), MATLAB (`.mat`), text (`.txt`) or MNE (`.fif`) files.
 
 For a full description of the toolbox, see the [documentation](https://osl-dynamics.readthedocs.io).
 
@@ -92,9 +92,9 @@ To compile the documentation locally use:
 ```
 sphinx-build -b html doc build
 ```
-The local build of the documentation webpage can be found in `build/sphinx/html/index.html`.
+The local build of the documentation webpage can be found in `build/index.html`.
 
-To skip building the tutorials, comment out `"sphinx_gallery.gen_gallery"` [here](https://github.com/OHBA-analysis/osl-dynamics/blob/main/doc/conf.py#L36).
+To skip building the tutorials, comment out `"sphinx_gallery.gen_gallery"` in the extensions list of `doc/conf.py`.
 
 ## Releases
 
