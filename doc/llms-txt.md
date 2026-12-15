@@ -58,8 +58,10 @@ parcellation.save_as_fif(
     parcel_data,
     session.preproc_file,
     filename="derivatives/osl/sub-01_task-rest/lcmv-parc-raw.fif",
-    parcellation_file="atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz",
-    orthogonalization="symmetric",
+    record={
+        "parcellation_file": "atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz",
+        "orthogonalization": "symmetric",
+    },
 )
 ```
 

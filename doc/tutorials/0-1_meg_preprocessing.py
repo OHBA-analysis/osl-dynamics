@@ -395,8 +395,10 @@ Output is written to ``derivatives/``.
 #         session.preproc_file,
 #         extra_chans="stim",
 #         filename=parc_fif,
-#         parcellation_file=parcellation_file,
-#         orthogonalization="symmetric",
+#         record={
+#             "parcellation_file": parcellation_file,
+#             "orthogonalization": "symmetric",
+#         },
 #     )
 #     print(f"Saved: {parc_fif}")
 

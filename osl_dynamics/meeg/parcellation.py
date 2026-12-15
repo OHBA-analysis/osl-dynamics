@@ -410,9 +410,7 @@ def save_as_fif(
     raw: str | mne.io.Raw | mne.Epochs,
     filename: str,
     extra_chans: str | list[str] | None = None,
-    parcellation_file: str | Parcellation | None = None,
-    orthogonalization: str | None = None,
-    source_method: str = "lcmv",
+    record: dict | None = None,
 ) -> None:
     """Save parcellated data as a fif file.
 
@@ -434,15 +432,24 @@ def save_as_fif(
         Extra channels, e.g. 'stim' or 'emg', to include in the parc_raw object.
         Defaults to 'stim'. stim channels are always added to parc_raw if they
         are present in raw.
-    parcellation_file : str or Parcellation, optional
-        The parcellation used to calculate parcel_data (only its file name is
-        recorded). If None, the atlas recorded in raw is kept, e.g. when
-        parcel data is saved again after sign flipping; if raw records none,
+    record : dict, optional
+        The atlas to record, e.g. ``{"parcellation_file": parcellation_file,
+        "orthogonalization": "symmetric"}``. Keys:
+
+        - ``parcellation_file``: the parcellation used to calculate
+          parcel_data, a file or :class:`Parcellation` (only its file name is
+          recorded).
+        - ``orthogonalization``: None (default) or 'symmetric'.
+        - ``source_method``: how the source time courses were calculated.
+          Defaults to 'lcmv'.
+        - ``freesurfer``: whether the parcellation is a FreeSurfer
+          annotation. Defaults to False.
+
+        Other keys are recorded as given. ``n_parcels`` is taken from
+        parcel_data. If ``parcellation_file`` is not given, the atlas
+        recorded in raw is kept (e.g. when parcel data is saved again after
+        sign flipping), with the keys given here added; if raw records none,
         the parcellation file is recorded as unknown.
-    orthogonalization : str, optional
-        The orthogonalization applied to parcel_data: None or 'symmetric'.
-    source_method : str, optional
-        How the source time courses were calculated.
     """
     print(f"Saving {filename}")
 
@@ -461,42 +468,39 @@ def save_as_fif(
             ch_names=_parcel_names(n_parcels),
             extra_chans=extra_chans,
         )
-    _record_parcellation(
-        parc.info, n_parcels, parcellation_file, orthogonalization, source_method
-    )
+    _record_parcellation(parc.info, n_parcels, record)
     parc.save(filename, overwrite=True)
 
 
 def _record_parcellation(
-    info: mne.Info,
-    n_parcels: int,
-    parcellation_file: str | Parcellation | None,
-    orthogonalization: str | None,
-    source_method: str | None,
+    info: mne.Info, n_parcels: int, record: dict | None = None
 ) -> None:
     """Record the parcellation of parcel time courses in their info.
 
     Appends a parcellation block to ``info["description"]`` with the atlas
     and the channels of the parcel time courses, as osl-ephys's
-    ``record_parcellation`` does. If the parcellation file is not known, the
+    ``record_parcellation`` does. If ``record`` has no parcellation file, the
     atlas recorded in the description (copied from the data the parcel time
     courses were saved with) is kept, or else the file is recorded as null.
     """
+    details = dict(record or {})
+    parcellation_file = details.pop("parcellation_file", None)
     if isinstance(parcellation_file, Parcellation):
         parcellation_file = parcellation_file.file
     recorded = records.read_blocks(info, "parcellation")
     if parcellation_file is None and recorded and recorded[-1].get("atlas"):
-        atlas = {**recorded[-1]["atlas"], "n_parcels": n_parcels}
+        atlas = {**recorded[-1]["atlas"], **details}
     else:
         atlas = {
             "parcellation_file": (
                 None if parcellation_file is None else Path(str(parcellation_file)).name
             ),
             "freesurfer": False,
-            "n_parcels": n_parcels,
-            "source_method": source_method,
-            "orthogonalization": orthogonalization,
+            "source_method": "lcmv",
+            "orthogonalization": None,
+            **details,
         }
+    atlas["n_parcels"] = n_parcels
     entry = records.new_record(
         "parcellation", atlas=atlas, channels=_parcel_names(n_parcels)
     )

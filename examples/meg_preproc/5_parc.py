@@ -54,8 +54,10 @@ def process_session(session):
         session_files.preproc_file,
         extra_chans="stim",
         filename=parc_fif,
-        parcellation_file=parcellation_file,
-        orthogonalization=orthogonalization,
+        record={
+            "parcellation_file": parcellation_file,
+            "orthogonalization": orthogonalization,
+        },
     )
 
     parcellation.save_qc_plots(qc_dir, session["id"], parc_fif, parcellation_file)

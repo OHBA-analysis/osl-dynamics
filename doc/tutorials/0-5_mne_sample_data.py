@@ -262,8 +262,9 @@ Prerequisites
 #         session.preproc_file,
 #         extra_chans="stim",
 #         filename=parc_fif,
-#         parcellation_file="atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz",
-#         orthogonalization=None,
+#         record={
+#             "parcellation_file": "atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz",
+#         },
 #     )
 
 #%%
@@ -323,8 +324,9 @@ Prerequisites
 #         session.preproc_file,
 #         extra_chans="stim",
 #         filename=bilateral_parc_fif,
-#         parcellation_file="atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz",
-#         orthogonalization=None,
+#         record={
+#             "parcellation_file": "atlas-Glasser_nparc-52_space-MNI_res-8x8x8.nii.gz",
+#         },
 #     )
 
 #%%

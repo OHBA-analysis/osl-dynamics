@@ -498,8 +498,7 @@ def convert_to_mne_raw(
     n_window: Optional[int] = None,
     extra_chans: Union[str, List[str], None] = "stim",
     verbose: bool = False,
-    model=None,
-    kind: Optional[str] = None,
+    record: Optional[dict] = None,
 ) -> mne.io.Raw:
     """Convert a time series to an `MNE Raw \
     <https://mne.tools/stable/generated/mne.io.Raw.html>`_ object.
@@ -528,13 +527,22 @@ def convert_to_mne_raw(
         Extra channel types to add to the Raw object.
     verbose : bool, optional
         Should we print a verbose?
-    model : str or osl-dynamics model, optional
-        The model that inferred :code:`alpha`, e.g. :code:`'HMM'` or
-        :code:`'DyNeMo'`, or the model itself. Recorded with the time
-        courses.
-    kind : str, optional
-        :code:`'states'` or :code:`'modes'`. Defaults to :code:`'modes'` for
-        models with modes (e.g. DyNeMo) and :code:`'states'` otherwise.
+    record : dict, optional
+        Details of the time courses to record, e.g. :code:`{"model": "HMM"}`.
+        Keys:
+
+        - :code:`model`: the model that inferred :code:`alpha`, e.g.
+          :code:`'HMM'` or :code:`'DyNeMo'`, or the model itself (its name is
+          recorded).
+        - :code:`kind`: :code:`'states'` or :code:`'modes'`. Defaults to
+          :code:`'modes'` for models with modes (e.g. DyNeMo) and
+          :code:`'states'` otherwise.
+        - :code:`input`: what :code:`alpha` was inferred from. Defaults to
+          the atlas recorded in :code:`raw`, or the number of sensors of
+          each type for sensor data.
+
+        Other keys are recorded as given. The channels and their number are
+        taken from :code:`alpha`.
 
     Returns
     -------
@@ -583,15 +591,19 @@ def convert_to_mne_raw(
     )
 
     # Record the time courses after the records copied from raw
-    model_name, kind = _model_and_kind(model, kind)
-    entry = records.new_record(
-        "dynamics",
-        kind=kind,
-        model=model_name,
-        **{f"n_{kind}": n_channels},
-        channels=list(ch_names),
-        input=_dynamics_input(raw.info),
+    details = dict(record or {})
+    model_name, kind = _model_and_kind(
+        details.pop("model", None), details.pop("kind", None)
     )
+    details = {
+        "kind": kind,
+        "model": model_name,
+        "input": _dynamics_input(raw.info),
+        **details,
+        f"n_{kind}": n_channels,
+        "channels": list(ch_names),
+    }
+    entry = records.new_record("dynamics", **details)
     records.add_block(alpha_raw.info, entry)
 
     return alpha_raw
