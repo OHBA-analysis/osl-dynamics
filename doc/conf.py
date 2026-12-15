@@ -646,7 +646,7 @@ html_theme_options = {
     "github_url": "https://github.com/OHBA-analysis/osl-dynamics",
     "show_nav_level": 1,
     "header_links_before_dropdown": 6,
-    "logo": {"text": "OSL Dynamics"},
+    "logo": {"text": "osl-dynamics"},
     # The User Guide landing page has no sections, so no right-hand page TOC
     "secondary_sidebar_items": {"**": ["page-toc"], "user_guide/index": []},
 }

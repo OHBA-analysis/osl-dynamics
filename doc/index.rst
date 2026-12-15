@@ -2,8 +2,8 @@
 
 .. rst-class:: home-page
 
-OSL Dynamics
-============
+OSL Dynamics Toolbox
+====================
 
 .. raw:: html
 
