@@ -43,6 +43,7 @@ import mne
 import numpy as np
 
 from osl_dynamics.data import processing
+from osl_dynamics.utils import records
 from osl_dynamics.utils.progress import parallel_map
 
 
@@ -95,8 +96,10 @@ def calc_cov_mne_raw(
         ``(low, high)`` band edges in Hz, e.g.
         ``[(1, 4), (4, 8), (8, 13), (13, 30)]``. If ``None``, the broadband
         covariance is returned.
-    picks : str, optional
-        Channel type holding the parcel time courses.
+    picks : str or list of str, optional
+        Channels holding the parcel time courses. :code:`'misc'` picks only
+        the parcel channels, not other misc channels (see
+        :func:`osl_dynamics.utils.records.data_picks`).
 
     Returns
     -------
@@ -106,6 +109,7 @@ def calc_cov_mne_raw(
     """
     if not isinstance(raw, mne.io.BaseRaw):
         raw = mne.io.read_raw_fif(str(raw), preload=True, verbose=False)
+    picks = records.resolve_picks(raw.info, picks)
 
     def _cov(r):
         data = r.get_data(picks=picks, reject_by_annotation="omit", verbose=False)
@@ -479,8 +483,9 @@ def build_template_mne_raw(
     frequency_bands : list of tuple, optional
         ``(low, high)`` band edges in Hz. If passed, the template is stacked
         across bands, shape ``(n_bands, N, N)`` (see :func:`calc_cov_mne_raw`).
-    picks : str, optional
-        Channel type holding the parcel time courses.
+    picks : str or list of str, optional
+        Channels holding the parcel time courses (see
+        :func:`calc_cov_mne_raw`).
     n_iter : int, optional
         Number of align-to-mean rounds after the medoid.
     n_random_starts : int, optional
@@ -593,9 +598,12 @@ def sign_flip_mne_raw(
         Number of time-delay embeddings used to build the covariances.
     standardize : bool, optional
         Standardize the embedded data before computing the covariance.
-    picks : str, optional
-        Channel type holding the parcel time courses. Parcellated fif files
-        written by osl-dynamics store parcels as ``"misc"`` channels.
+    picks : str or list of str, optional
+        Channels holding the parcel time courses. Parcellated fif files
+        written by osl-dynamics store parcels as ``"misc"`` channels;
+        :code:`'misc'` picks only the parcel channels, so other misc channels
+        (e.g. a response pad) are not flipped (see
+        :func:`osl_dynamics.utils.records.data_picks`).
     frequency_bands : list of tuple, optional
         ``(low, high)`` band edges in Hz. If passed, the flips are found on the
         covariances of the band-pass filtered data stacked across bands (see
@@ -636,6 +644,7 @@ def sign_flip_mne_raw(
         raw = fif.copy().load_data()
     else:
         raw = mne.io.read_raw_fif(str(fif), preload=True, verbose=False)
+    picks = records.resolve_picks(raw.info, picks)
 
     cov = calc_cov_mne_raw(raw, n_embeddings, standardize, frequency_bands, picks)
     flips, corr = _find_session_flips(cov, template_cov, n_embeddings, template_flips)

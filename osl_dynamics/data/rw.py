@@ -11,6 +11,8 @@ import mne
 import numpy as np
 import scipy.io
 
+from osl_dynamics.utils import records
+
 _logger = logging.getLogger("osl-dynamics")
 _allowed_ext = [".npy", ".mat", ".txt", ".fif"]
 
@@ -243,7 +245,10 @@ def load_fif(
         Argument passed to `mne.io.Raw.get_data
         <https://mne.tools/stable/generated/mne.io.Raw.html#mne.io.Raw\
         .get_data>`_ or `mne.Epochs.get_data <https://mne.tools/stable\
-        /generated/mne.Epochs.html#mne.Epochs.get_data>`_.
+        /generated/mne.Epochs.html#mne.Epochs.get_data>`_. For parcel or
+        state time courses, :code:`'misc'` picks only the parcel or state
+        channels, not other misc channels (see
+        :func:`osl_dynamics.utils.records.data_picks`).
     reject_by_annotation : str, optional
         Argument passed to `mne.io.Raw.get_data <https://mne.tools/stable\
         /generated/mne.io.Raw.html#mne.io.Raw.get_data>`_.
@@ -257,13 +262,13 @@ def load_fif(
     """
     if "epo.fif" in filename:
         epochs = mne.read_epochs(filename, verbose=False)
-        data = epochs.get_data(picks=picks)
+        data = epochs.get_data(picks=records.resolve_picks(epochs.info, picks))
         data = np.swapaxes(data, 1, 2).reshape(-1, data.shape[1])
     else:
         # Assume it's a Raw fif
         raw = mne.io.read_raw_fif(filename, verbose=False)
         data = raw.get_data(
-            picks=picks,
+            picks=records.resolve_picks(raw.info, picks),
             reject_by_annotation=reject_by_annotation,
             verbose=False,
         ).T

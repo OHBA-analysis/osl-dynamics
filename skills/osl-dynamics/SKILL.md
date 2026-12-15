@@ -19,7 +19,7 @@ When unsure about an argument, inspect the installed version (`help(func)` or `i
 
 ## Workflow
 
-1. **M/EEG processing** (`osl_dynamics.meeg`, per session): MNE filtering (1-45 Hz) and resampling (250 Hz), `preproc.detect_bad_segments` / `preproc.detect_bad_channels`, `rhino.extract_surfaces`, `rhino.extract_fiducials_and_headshape_from_fif`, `rhino.coregister_head_and_mri`, `rhino.forward_model`, `source_recon.lcmv_beamformer`, `parcellation.parcellate_lcmv(..., orthogonalization="symmetric")`, `parcellation.save_as_fif`. A `meeg.Session` holds the files of a session; `meeg.parallel.run` processes many sessions. See `examples/meg_preproc`.
+1. **M/EEG processing** (`osl_dynamics.meeg`, per session): MNE filtering (1-45 Hz) and resampling (250 Hz), `preproc.detect_bad_segments` / `preproc.detect_bad_channels`, `rhino.extract_surfaces`, `rhino.extract_fiducials_and_headshape_from_fif`, `rhino.coregister_head_and_mri`, `rhino.forward_model`, `source_recon.lcmv_beamformer`, `parcellation.parcellate_lcmv(..., orthogonalization="symmetric")`, `parcellation.save_as_fif(..., record={"parcellation_file": ..., "orthogonalization": "symmetric"})` (records the atlas in the fif description, as osl-ephys does). A `meeg.Session` holds the files of a session; `meeg.parallel.run` processes many sessions. See `examples/meg_preproc`.
 2. **Sign flipping** (source-space M/EEG only): `osl_dynamics.data.sign_flipping.build_template_mne_raw(fifs)` then `sign_flip_mne_raw(fif, template_cov=..., output_file=...)` for each session.
 3. **Training**: load, prepare, train, get `gamma` (HMM-family, `get_gamma`) or `alpha` (DyNeMo-family, `get_alpha`).
 4. **Post-hoc analysis**: spectra, power maps, coherence networks, summary statistics.

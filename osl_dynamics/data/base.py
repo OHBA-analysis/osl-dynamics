@@ -60,7 +60,10 @@ class Data:
         `mne.io.Raw.get_data <https://mne.tools/stable/generated/mne.io\
         .Raw.html#mne.io.Raw.get_data>`_ method. We pass this argument to the
         :code:`Raw.get_data` method. By default :code:`picks=None` retrieves
-        all channel types.
+        all channel types. For parcel or state time courses (e.g. written by
+        osl-dynamics or osl-ephys), :code:`picks="misc"` retrieves only the
+        parcel or state channels, not other misc channels such as a response
+        pad (see :func:`osl_dynamics.utils.records.data_picks`).
     reject_by_annotation : str, optional
         Only used if a fif file is passed. We load the data using the
         `mne.io.Raw.get_data <https://mne.tools/stable/generated/mne.io\

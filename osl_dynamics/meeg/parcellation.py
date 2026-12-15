@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from nilearn import plotting as nilearn_plotting
 
 from osl_dynamics import files
-from osl_dynamics.utils import misc
+from osl_dynamics.utils import misc, records
 from osl_dynamics.meeg.session import (
     Session,
     check_up_to_date,
@@ -396,13 +396,28 @@ def parcellate_lcmv(
     return parcel_data if several else parcel_data[0]
 
 
+def _parcel_names(n_parcels: int) -> list[str]:
+    """Channel names of parcel time courses, ``parcel_0, ..., parcel_{n-1}``.
+
+    osl-ephys uses the same names, so either package can tell the parcel
+    channels apart from other misc channels.
+    """
+    return [f"parcel_{i}" for i in range(n_parcels)]
+
+
 def save_as_fif(
     parcel_data: np.ndarray,
     raw: str | mne.io.Raw | mne.Epochs,
     filename: str,
     extra_chans: str | list[str] | None = None,
+    record: dict | None = None,
 ) -> None:
     """Save parcellated data as a fif file.
+
+    The parcellation is recorded in the description of the fif file, as
+    osl-ephys records it (see :mod:`osl_dynamics.utils.records`), so that
+    both packages can tell the parcel channels apart from other misc
+    channels and know the atlas.
 
     Parameters
     ----------
@@ -417,26 +432,79 @@ def save_as_fif(
         Extra channels, e.g. 'stim' or 'emg', to include in the parc_raw object.
         Defaults to 'stim'. stim channels are always added to parc_raw if they
         are present in raw.
+    record : dict, optional
+        The atlas to record, e.g. ``{"parcellation_file": parcellation_file,
+        "orthogonalization": "symmetric"}``. Keys:
+
+        - ``parcellation_file``: the parcellation used to calculate
+          parcel_data, a file or :class:`Parcellation` (only its file name is
+          recorded).
+        - ``orthogonalization``: None (default) or 'symmetric'.
+        - ``source_method``: how the source time courses were calculated.
+          Defaults to 'lcmv'.
+        - ``freesurfer``: whether the parcellation is a FreeSurfer
+          annotation. Defaults to False.
+
+        Other keys are recorded as given. ``n_parcels`` is taken from
+        parcel_data. If ``parcellation_file`` is not given, the atlas
+        recorded in raw is kept (e.g. when parcel data is saved again after
+        sign flipping), with the keys given here added; if raw records none,
+        the parcellation file is recorded as unknown.
     """
     print(f"Saving {filename}")
 
     raw = read_data(raw, preload=False)
+    n_parcels = parcel_data.shape[0]
     if isinstance(raw, mne.BaseEpochs):
         # Save as a MNE Epochs object
-        parc_epo = _convert2mne_epochs(parcel_data, raw)
-        parc_epo.save(filename, overwrite=True)
-
+        parc = _convert2mne_epochs(parcel_data, raw)
     else:
         # Save as a MNE Raw object
         if extra_chans is None:
             extra_chans = "stim"
-        parc_raw = convert_to_mne_raw(
+        parc = convert_to_mne_raw(
             parcel_data,
             raw,
-            ch_names=[f"parcel_{i}" for i in range(parcel_data.shape[0])],
+            ch_names=_parcel_names(n_parcels),
             extra_chans=extra_chans,
         )
-        parc_raw.save(filename, overwrite=True)
+    _record_parcellation(parc.info, n_parcels, record)
+    parc.save(filename, overwrite=True)
+
+
+def _record_parcellation(
+    info: mne.Info, n_parcels: int, record: dict | None = None
+) -> None:
+    """Record the parcellation of parcel time courses in their info.
+
+    Appends a parcellation block to ``info["description"]`` with the atlas
+    and the channels of the parcel time courses, as osl-ephys's
+    ``record_parcellation`` does. If ``record`` has no parcellation file, the
+    atlas recorded in the description (copied from the data the parcel time
+    courses were saved with) is kept, or else the file is recorded as null.
+    """
+    details = dict(record or {})
+    parcellation_file = details.pop("parcellation_file", None)
+    if isinstance(parcellation_file, Parcellation):
+        parcellation_file = parcellation_file.file
+    recorded = records.read_blocks(info, "parcellation")
+    if parcellation_file is None and recorded and recorded[-1].get("atlas"):
+        atlas = {**recorded[-1]["atlas"], **details}
+    else:
+        atlas = {
+            "parcellation_file": (
+                None if parcellation_file is None else Path(str(parcellation_file)).name
+            ),
+            "freesurfer": False,
+            "source_method": "lcmv",
+            "orthogonalization": None,
+            **details,
+        }
+    atlas["n_parcels"] = n_parcels
+    entry = records.new_record(
+        "parcellation", atlas=atlas, channels=_parcel_names(n_parcels)
+    )
+    records.add_block(info, entry)
 
 
 def plot_psds(
@@ -464,11 +532,14 @@ def plot_psds(
     if "epo.fif" in parc_fif:
         epochs = mne.read_epochs(parc_fif)
         fs = epochs.info["sfreq"]
-        parc_ts = epochs.get_data(picks="misc")
+        parc_ts = epochs.get_data(picks=records.resolve_picks(epochs.info, "misc"))
     else:
         raw = mne.io.read_raw_fif(parc_fif)
         fs = raw.info["sfreq"]
-        parc_ts = raw.get_data(picks="misc", reject_by_annotation="omit")
+        parc_ts = raw.get_data(
+            picks=records.resolve_picks(raw.info, "misc"),
+            reject_by_annotation="omit",
+        )
 
     if parc_ts.ndim == 3:
         # Calculate PSD for each epoch individually and average.
@@ -538,10 +609,13 @@ def save_qc_plots(
     # Load data and compute PSD once
     if "epo.fif" in parc_fif:
         parc_raw = mne.read_epochs(parc_fif)
-        parc_ts = parc_raw.get_data(picks="misc")
+        parc_ts = parc_raw.get_data(picks=records.resolve_picks(parc_raw.info, "misc"))
     else:
         parc_raw = mne.io.read_raw_fif(parc_fif)
-        parc_ts = parc_raw.get_data(picks="misc", reject_by_annotation="omit")
+        parc_ts = parc_raw.get_data(
+            picks=records.resolve_picks(parc_raw.info, "misc"),
+            reject_by_annotation="omit",
+        )
 
     fs = parc_raw.info["sfreq"]
     f, psd = scipy.signal.welch(parc_ts, fs=fs, nperseg=fs, nfft=fs * 2)
@@ -966,7 +1040,7 @@ def convert_to_mne_raw(
         Timing, annotations, filter settings, description and extra channels
         are copied from this object.
     ch_names : list of str, optional
-        Channel names. Defaults to ``channel_0, ..., channel_{n-1}``.
+        Channel names. Defaults to ``parcel_0, ..., parcel_{n-1}``.
     extra_chans : str or list of str, optional
         Extra channel types (e.g. ``"stim"``, ``"emg"``) to copy from
         ``raw``. Defaults to ``None`` (no extra channels).
@@ -995,7 +1069,7 @@ def convert_to_mne_raw(
 
     # Create Info and Raw objects
     if ch_names is None:
-        ch_names = [f"channel_{i}" for i in range(full_data.shape[0])]
+        ch_names = _parcel_names(full_data.shape[0])
     new_info = mne.create_info(
         ch_names=ch_names,
         ch_types="misc",
@@ -1070,7 +1144,7 @@ def _convert2mne_epochs(
 
     # Create parc info
     if parcel_names is None:
-        parcel_names = [f"parcel_{i}" for i in range(parc_data.shape[0])]
+        parcel_names = _parcel_names(parc_data.shape[0])
 
     parc_info = mne.create_info(
         ch_names=parcel_names, ch_types="misc", sfreq=info["sfreq"]

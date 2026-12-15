@@ -14,6 +14,8 @@ Modules
   surfaces, power maps, PSDs, state time courses, networks).
 - :py:mod:`~osl_dynamics.utils.progress` — Progress bars, including for
   functions applied in parallel.
+- :py:mod:`~osl_dynamics.utils.records` — Records of what produced a fif
+  file (e.g. its parcellation), in its description, as osl-ephys writes them.
 - :py:mod:`~osl_dynamics.utils.tables` — Text, HTML and LaTeX tables (used
   for model summaries).
 - :py:mod:`~osl_dynamics.utils.sklearn_wrappers` — Scikit-learn compatible
@@ -36,6 +38,7 @@ _submodules = [
     "misc",
     "plotting",
     "progress",
+    "records",
     "sklearn_wrappers",
     "tables",
     "topoplots",

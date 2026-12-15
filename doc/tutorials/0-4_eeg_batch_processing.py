@@ -455,6 +455,10 @@ The output of this script is written to ``derivatives/``.
 #             preproc_file,
 #             extra_chans="stim",
 #             filename=parc_fif,
+#             record={
+#                 "parcellation_file": parcellation_file,
+#                 "orthogonalization": "symmetric",
+#             },
 #         )
 #
 #         parcellation.save_qc_plots(

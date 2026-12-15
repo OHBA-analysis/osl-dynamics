@@ -15,7 +15,7 @@ from sklearn.cluster import AgglomerativeClustering
 
 from osl_dynamics.analysis import post_hoc
 from osl_dynamics.inference import metrics
-from osl_dynamics.utils import array_ops, sklearn_wrappers
+from osl_dynamics.utils import array_ops, records, sklearn_wrappers
 from osl_dynamics.utils.misc import override_dict_defaults
 from osl_dynamics.utils.progress import progress
 
@@ -498,9 +498,15 @@ def convert_to_mne_raw(
     n_window: Optional[int] = None,
     extra_chans: Union[str, List[str], None] = "stim",
     verbose: bool = False,
+    record: Optional[dict] = None,
 ) -> mne.io.Raw:
     """Convert a time series to an `MNE Raw \
     <https://mne.tools/stable/generated/mne.io.Raw.html>`_ object.
+
+    The state or mode time courses are recorded in the description of the
+    Raw object (a ``dynamics`` block, see :mod:`osl_dynamics.utils.records`),
+    after the description of :code:`raw`, so that osl-dynamics and osl-ephys
+    tell them apart from the parcel data they were inferred from.
 
     Parameters
     ----------
@@ -521,6 +527,22 @@ def convert_to_mne_raw(
         Extra channel types to add to the Raw object.
     verbose : bool, optional
         Should we print a verbose?
+    record : dict, optional
+        Details of the time courses to record, e.g. :code:`{"model": "HMM"}`.
+        Keys:
+
+        - :code:`model`: the model that inferred :code:`alpha`, e.g.
+          :code:`'HMM'` or :code:`'DyNeMo'`, or the model itself (its name is
+          recorded).
+        - :code:`kind`: :code:`'states'` or :code:`'modes'`. Defaults to
+          :code:`'modes'` for models with modes (e.g. DyNeMo) and
+          :code:`'states'` otherwise.
+        - :code:`input`: what :code:`alpha` was inferred from. Defaults to
+          the atlas recorded in :code:`raw`, or the number of sensors of
+          each type for sensor data.
+
+        Other keys are recorded as given. The channels and their number are
+        taken from :code:`alpha`.
 
     Returns
     -------
@@ -564,7 +586,69 @@ def convert_to_mne_raw(
     if ch_names is None:
         ch_names = [f"alpha_{ch}" for ch in range(n_channels)]
 
-    return _convert_to_mne_raw(data, raw, ch_names=ch_names, extra_chans=extra_chans)
+    alpha_raw = _convert_to_mne_raw(
+        data, raw, ch_names=ch_names, extra_chans=extra_chans
+    )
+
+    # Record the time courses after the records copied from raw
+    details = dict(record or {})
+    model_name, kind = _model_and_kind(
+        details.pop("model", None), details.pop("kind", None)
+    )
+    details = {
+        "kind": kind,
+        "model": model_name,
+        "input": _dynamics_input(raw.info),
+        **details,
+        f"n_{kind}": n_channels,
+        "channels": list(ch_names),
+    }
+    entry = records.new_record("dynamics", **details)
+    records.add_block(alpha_raw.info, entry)
+
+    return alpha_raw
+
+
+# Models whose time courses are modes; the others infer states
+_MODE_MODELS = ("DyNeMo", "M-DyNeMo", "SC-DyNeMo", "DIVE")
+
+
+def _model_and_kind(model, kind: Optional[str]) -> Tuple[Optional[str], str]:
+    """The name of a model and whether its time courses are states or modes."""
+    config = getattr(model, "config", None)
+    name = getattr(config, "model_name", model)
+    if kind is None:
+        if config is not None:
+            kind = "states" if getattr(config, "n_states", None) else "modes"
+        else:
+            kind = "modes" if name in _MODE_MODELS else "states"
+    if kind not in ("states", "modes"):
+        raise ValueError("kind must be 'states' or 'modes'.")
+    return (None if name is None else str(name)), kind
+
+
+def _dynamics_input(info: mne.Info) -> Optional[dict]:
+    """What state or mode time courses were inferred from: the atlas of the
+    parcel data (its last parcellation record), or the number of sensors of
+    each type for sensor data. None if neither is known."""
+    parcellations = records.read_blocks(info, "parcellation")
+    if parcellations and parcellations[-1].get("atlas") is not None:
+        return parcellations[-1]["atlas"]
+    picks = mne.pick_types(
+        info,
+        meg=True,
+        eeg=True,
+        seeg=True,
+        ecog=True,
+        dbs=True,
+        fnirs=True,
+        csd=True,
+        exclude="bads",
+    )
+    if len(picks) == 0:
+        return None
+    types = [mne.channel_type(info, i) for i in picks]
+    return {"sensors": {t: types.count(t) for t in dict.fromkeys(types)}}
 
 
 def reweight_alphas(

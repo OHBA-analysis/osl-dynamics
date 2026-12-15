@@ -385,7 +385,7 @@ Output is written to ``derivatives/``.
 # Save parcellated data
 # *********************
 #
-# We save the parcel time courses as a FIF file. The ``extra_chans="stim"`` option preserves any stimulus channels from the original recording.
+# We save the parcel time courses as a FIF file. The ``extra_chans="stim"`` option preserves any stimulus channels from the original recording. The parcellation (the atlas, orthogonalization and the names of the parcel channels, ``parcel_0``, ``parcel_1``, ...) is recorded in the description of the file, in the same way as osl-ephys records it.
 #
 # .. code-block:: python
 #
@@ -395,6 +395,10 @@ Output is written to ``derivatives/``.
 #         session.preproc_file,
 #         extra_chans="stim",
 #         filename=parc_fif,
+#         record={
+#             "parcellation_file": parcellation_file,
+#             "orthogonalization": "symmetric",
+#         },
 #     )
 #     print(f"Saved: {parc_fif}")
 
