@@ -45,7 +45,7 @@ In this tutorial we demonstrate the various options for loading data. This tutor
 #
 # Download the dataset
 # ********************
-# We will download example data hosted on `OSF <https://osf.io/zxb6c/>`_.
+# We will download example data hosted on `OSF <https://osf.io/by2tc/>`_.
 
 import os
 

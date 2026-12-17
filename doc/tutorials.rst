@@ -123,5 +123,5 @@ The `OHBA Methods Group <https://www.psych.ox.ac.uk/research/ohba-analysis-group
 
 Links to past workshops:
 
-- `2023 OSL workshop <https://osf.io/zxb6c/>`_.
-- `2025 OSL workshop <https://github.com/OHBA-analysis/osl-workshop-2025-dynamics>`_.
+- `2023 (Oxford) and 2025 (Oxford and Yale) OSL workshops <https://osf.io/zxb6c/>`_: slides, notebooks and data.
+- `2025 OSL workshop, dynamics session <https://github.com/OHBA-analysis/osl-workshop-2025-dynamics>`_: notebooks for the current version of osl-dynamics.
