@@ -626,6 +626,8 @@ def ica_ecg_eog_correlation(
     ecg_threshold: str | float = "auto",
     eog_measure: str = "correlation",
     eog_threshold: float = 0.35,
+    method: str = "picard",
+    fit_params: dict | None = None,
     random_state: int = 42,
     max_iter: int | str = "auto",
 ) -> tuple[mne.io.Raw, Any, dict]:
@@ -664,11 +666,20 @@ def ica_ecg_eog_correlation(
         ``eog_measure="correlation"``, this is an absolute correlation
         threshold (e.g. 0.35). When ``eog_measure="zscore"``, this is
         a z-score threshold (e.g. 3.0).
+    method : str, optional
+        ICA algorithm: ``"picard"``, ``"fastica"`` or ``"infomax"``.
+        Picard converges faster and more reliably than FastICA, and by
+        default it fits extended Infomax (see ``fit_params``).
+    fit_params : dict, optional
+        Extra parameters for the ICA algorithm, passed to
+        :class:`mne.preprocessing.ICA`. Defaults to
+        ``dict(ortho=False, extended=True)`` (extended Infomax) for
+        ``method="picard"``.
     random_state : int, optional
         Random seed for ICA reproducibility.
     max_iter : int or str, optional
-        Maximum number of ICA iterations. ``"auto"`` uses MNE's default of
-        1000 for fastica.
+        Maximum number of ICA iterations. ``"auto"`` uses MNE's default
+        (500 for picard and infomax, 1000 for fastica).
 
     Returns
     -------
@@ -694,6 +705,7 @@ def ica_ecg_eog_correlation(
     print()
     print("ICA artefact rejection (ECG/EOG correlation)")
     print("---------------------------------------------")
+    print(f"Method: {method}")
     print(f"Picks: {picks}")
     print(f"Components: {n_components}")
 
@@ -703,9 +715,12 @@ def ica_ecg_eog_correlation(
 
     # Fit ICA
     print("Fitting ICA...")
+    if fit_params is None and method == "picard":
+        fit_params = dict(ortho=False, extended=True)
     ica = ICA(
         n_components=n_components,
-        method="fastica",
+        method=method,
+        fit_params=fit_params,
         random_state=random_state,
         max_iter=max_iter,
         verbose=False,

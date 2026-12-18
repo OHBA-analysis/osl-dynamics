@@ -63,6 +63,7 @@ dependencies = [
     "pooch",
     "pandas",
     "pyside6",
+    "python-picard",
     "pyvista",
     "pyvistaqt",
     "pyyaml",
