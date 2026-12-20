@@ -616,6 +616,10 @@ def ica_label(
     return raw, ica, ic_labels
 
 
+_ECG_FLAT = 20e-6  # V: an ECG channel with a smaller standard deviation is not used
+_ECG_MIN_RATE = 30  # beats/min: an ECG channel finding fewer is not used
+
+
 def ica_ecg_eog_correlation(
     raw: mne.io.Raw,
     picks: str = "meg",
@@ -658,7 +662,15 @@ def ica_ecg_eog_correlation(
         statistics) or ``"correlation"``. Set to ``None`` to skip
         ECG detection.
     ecg_threshold : str or float, optional
-        Threshold for ECG component detection.
+        Threshold for ECG component detection. An ECG channel that is flat
+        (standard deviation below 20 uV) or finds fewer than 30 heartbeats a
+        minute (over the good data) is dead or not recording the heart and
+        is not used: the heartbeat is estimated from
+        the magnetometers, as when there is no ECG channel, and the channel
+        is ``misc`` in the returned data, so that later steps (e.g. ECG SSP)
+        do the same (without magnetometers, e.g. EEG, it is used anyway,
+        with a warning). Matching components to a few spurious "beats" can
+        label most components cardiac.
     eog_measure : str, optional
         Measure for EOG detection: ``"correlation"`` or ``"zscore"``.
     eog_threshold : float, optional
@@ -731,7 +743,43 @@ def ica_ecg_eog_correlation(
     # Detect ECG components
     ecg_indices = []
     ecg_scores = np.zeros(ica.n_components_)
+    dead_ecg = []
     if ecg_method is not None:
+        for ch in mne.pick_types(raw_fit.info, ecg=True):
+            name = raw_fit.ch_names[ch]
+            ecg = raw_fit.get_data(picks=ch, reject_by_annotation="omit")
+            n_good = ecg.shape[1]
+            try:
+                events, _, _ = mne.preprocessing.find_ecg_events(
+                    raw_fit, ch_name=name, reject_by_annotation=True, verbose=False
+                )
+                n_beats = len(events)
+            except Exception:
+                n_beats = 0
+            rate = n_beats / (n_good / raw_fit.info["sfreq"] / 60)
+            std = ecg.std()
+            if std >= _ECG_FLAT and rate >= _ECG_MIN_RATE:
+                continue
+            found = (
+                f"{name} is flat (std {std * 1e6:.1f} uV)"
+                if std < _ECG_FLAT
+                else f"{name} found {n_beats} heartbeats ({rate:.0f} per minute, "
+                f"fewer than {_ECG_MIN_RATE})"
+            )
+            if len(mne.pick_types(raw_fit.info, meg="mag")):
+                print(
+                    f"{found}: not used (retyped misc), the heartbeat is "
+                    "estimated from the magnetometers."
+                )
+                dead_ecg.append(name)
+            else:
+                print(
+                    f"WARNING: {found}, but there are no magnetometers to "
+                    "estimate the heartbeat from: used anyway."
+                )
+        raw_fit.set_channel_types(
+            {name: "misc" for name in dead_ecg}, on_unit_change="ignore"
+        )
         print("Detecting ECG components...")
         try:
             ecg_indices, ecg_scores = ica.find_bads_ecg(
@@ -781,6 +829,7 @@ def ica_ecg_eog_correlation(
         ica.apply(raw)
     else:
         print("No artefact components found.")
+    raw.set_channel_types({name: "misc" for name in dead_ecg}, on_unit_change="ignore")
 
     # Build ic_labels dict (same structure as ica_label output)
     labels = []

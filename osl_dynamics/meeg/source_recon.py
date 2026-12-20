@@ -75,13 +75,14 @@ def lcmv_beamformer(
     rank : str | dict
         Rank of the data covariance. 'info' (the default) reads it from the
         recording's info: the MaxFilter rank after SSS, else the number of
-        channels less the projectors. A dict gives it per channel type:
-        'meg' when magnetometers and gradiometers are used together, else
-        'mag', 'grad' or 'eeg'; for example {'meg': 64} or {'eeg': 45}.
-        The rank must not exceed the rank of the data. MaxFilter, ICA (one
-        per removed component), EEG average referencing and interpolated
-        channels all lower it, so after ICA the MaxFilter rank in info is too
-        high and the rank must be given. A rank above that of the data is an
+        channels less the projectors. 'data' estimates it from the data
+        covariance. A dict gives it per channel type: 'meg' when
+        magnetometers and gradiometers are used together, else 'mag', 'grad'
+        or 'eeg'; for example {'meg': 64} or {'eeg': 45}. The rank must not
+        exceed the rank of the data. MaxFilter, ICA (one per removed
+        component), SSP, EEG average referencing and interpolated channels
+        all lower it, so after ICA the MaxFilter rank in info is too high:
+        use 'data' or give the rank. A rank above that of the data is an
         error that names the rank of the data.
     noise_rank : dict | None | 'full' | 'info'
         This controls the rank computation that can be read from the measurement
@@ -537,6 +538,9 @@ def _check_data_rank(
     have a single 'meg' rank) is silently ignored and an estimate used.
     """
     estimated = mne.compute_rank(data_cov, rank=None, info=info, verbose=False)
+    if rank == "data":
+        print(f"Data covariance rank: {estimated}")
+        return estimated
     if isinstance(rank, dict) and set(rank) - set(estimated):
         raise ValueError(
             f"rank has keys {sorted(rank)} but the data has the channel types "
@@ -605,10 +609,13 @@ def _data_and_noise_covariance(
         # eeg are scaled so that they are on comparable scales to aid mixing in
         # the subspace and improve numerical stability. Note that in the
         # output data_cov the scalings have been undone.
+        cov_rank = None if rank == "data" else rank  # 'data': MNE estimates it
         if isinstance(data, mne.BaseEpochs):
-            data_cov = mne.compute_covariance(data, method="empirical", rank=rank)
+            data_cov = mne.compute_covariance(data, method="empirical", rank=cov_rank)
         else:
-            data_cov = mne.compute_raw_covariance(data, method="empirical", rank=rank)
+            data_cov = mne.compute_raw_covariance(
+                data, method="empirical", rank=cov_rank
+            )
 
     if noise_cov is None:
         # Calculate noise covariance matrix
