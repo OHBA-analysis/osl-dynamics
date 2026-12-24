@@ -30,6 +30,12 @@ class SurfaceFilenames:
         # Nifti files
         self.mri_file = f"{root}/smri.nii.gz"
 
+        # Empty image with the grid and sform of the MRI before it was scaled,
+        # only written by rhino.scale_surfaces_to_headshape. The nonlinear
+        # registration to MNI space is defined in this space, and the file marks
+        # the surfaces as already scaled
+        self.mri_unscaled_file = f"{root}/smri_unscaled.nii.gz"
+
         # Transformations
         self.mni2mri_flirt_xform_file = f"{root}/mni2mri_flirt_xform.txt"
         self.mni_mri_t_file = f"{root}/mni_mri-trans.fif"

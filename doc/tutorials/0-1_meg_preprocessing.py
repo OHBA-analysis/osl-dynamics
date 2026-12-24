@@ -224,7 +224,7 @@ Output is written to ``derivatives/``.
 #
 # .. note::
 #
-#     **No structural MRI?** If you don't have a subject-specific MRI, you can skip this step and use the standard MNI152 brain bundled with osl-dynamics. Set ``surfaces_dir = files.mni152_surfaces.directory`` in Step 3 and pass ``allow_mri_scaling=True`` during coregistration.
+#     **No structural MRI?** If you don't have a subject-specific MRI, you can skip this step and use the MNI152 brain, or use an age-matched template: see :ref:`no-structural-mri`.
 #
 # The output plot (``surfaces.png``) overlays the extracted surfaces on the structural MRI: the brain surface in yellow, the inner skull in cyan and the scalp in magenta. Check that each surface matches the corresponding anatomical boundary and lies inside the next. If they don't, consider using the standard MNI152 brain as a fallback.
 #
@@ -297,14 +297,14 @@ Output is written to ``derivatives/``.
 # Key parameters:
 #
 # - ``use_nose=False`` — Should we use the nose in the coregistration? (the nose is often removed when an MRI is defaced, in this scenario you shouldn't use the nose).
-# - ``allow_mri_scaling=False`` — Don't scale the MRI to fit the headshape. Set ``True`` if using the MNI152 standard brain, which needs to be scaled to match the subject's head size.
+# - ``allow_mri_scaling=False`` — Don't scale the MRI to fit the headshape. Set ``"headshape"`` if using a template brain, which needs to be scaled to the subject's head.
 #
 # .. code-block:: python
 #
 #     rhino.coregister_head_and_mri(
 #         session,
 #         use_nose=False,
-#         allow_mri_scaling=False,  # set True if using MNI152 standard brain
+#         allow_mri_scaling=False,  # set "headshape" if using a template brain
 #         show=True,
 #     )
 

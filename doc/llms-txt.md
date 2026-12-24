@@ -65,7 +65,7 @@ parcellation.save_as_fif(
 )
 ```
 
-`osl_dynamics.meeg.parallel.run` runs a function like this on many sessions in parallel. Without a subject MRI, skip `rhino.extract_surfaces`, use `osl_dynamics.files.mni152_surfaces.directory` as `surfaces_dir` and pass `allow_mri_scaling=True` to `rhino.coregister_head_and_mri`.
+`osl_dynamics.meeg.parallel.run` runs a function like this on many sessions in parallel. Without a subject MRI, skip `rhino.extract_surfaces`, use `osl_dynamics.files.mni152_surfaces.directory` as `surfaces_dir` and pass `allow_mri_scaling="headshape"` to `rhino.coregister_head_and_mri` (`"fiducials"` if there are few headshape points).
 
 ### 2. Sign flipping (source-space M/EEG)
 

@@ -19,7 +19,9 @@ from skimage import measure
 from numba import cfunc, carray
 from numba.types import intc, intp, float64, voidptr, CPointer
 from scipy import ndimage, LowLevelCallable
+from scipy.optimize import least_squares
 from scipy.spatial import KDTree
+from scipy.spatial.transform import Rotation
 
 from fsl import wrappers as fsl_wrappers
 
@@ -47,30 +49,40 @@ from osl_dynamics.meeg.session import (
 )
 from osl_dynamics.utils.misc import system_call
 
+# Fewest headshape points that an MRI can be scaled to
+MIN_HEADSHAPE_POINTS = 10
+
 
 def scale_surfaces_to_headshape(
     preproc_file: str,
     surfaces_dir: str,
     outdir: str,
-    n_init: int = 10,
+    n_init: int = 1,
 ) -> str:
     """Scale surfaces to match headshape points.
 
-    Computes an affine transform that scales an existing set of surfaces
+    Scales the width, length and height of an existing set of surfaces
     (from ``extract_surfaces`` or the bundled MNI152 surfaces) to match
     the headshape digitization points in a FIF file. The scaled MRI and
     surfaces are written to ``outdir``.
 
     This is useful when no individual structural MRI is available (e.g.,
-    OPM recordings with EinScan headshape).
+    OPM recordings with EinScan headshape). The headshape points should
+    cover the whole scalp.
 
     The method:
 
-    1. Aligns the headshape to the template scalp surface using fiducials
-       and ICP.
-    2. Computes an affine transform (with anisotropic scaling) from
-       nearest-neighbor correspondences between the aligned surfaces.
-    3. Applies the transform to the MRI and surfaces.
+    1. Removes headshape points on the nose and neck, and far from the head
+       (see ``remove_stray_headshape_points``).
+    2. Aligns the surfaces to the headshape using the fiducials (with one
+       overall scaling) and ICP.
+    3. Fits a rotation, a translation and a scaling of each axis of the MRI
+       to the headshape points and fiducials. Each headshape point is paired
+       with the closest point on the scalp, and the pairing and the fit are
+       repeated until the fit stops improving.
+    4. Applies the scaling to the MRI and surfaces. If the surfaces have a
+       nonlinear registration to MNI space, it is kept (with the scaling
+       applied after it).
 
     Parameters
     ----------
@@ -85,7 +97,8 @@ def scale_surfaces_to_headshape(
         Output directory for the scaled MRI and surfaces. Pass this
         as ``surfaces_dir`` when creating ``Session``.
     n_init : int, optional
-        Number of random initializations for ICP alignment.
+        Number of initializations for the ICP alignment. The first starts from
+        the fiducials and the others from random perturbations of it.
 
     Returns
     -------
@@ -106,16 +119,10 @@ def scale_surfaces_to_headshape(
     sfns = SurfaceFilenames(surfaces_dir)
     sfns.check_files()
 
-    outskin_sform = _get_sform(sfns.bet_outskin_mesh_file)["trans"]
+    scalp_sform = _get_sform(sfns.bet_outskin_mesh_file)["trans"]
     scalp_voxels = _niimask2indexpointcloud(sfns.bet_outskin_mesh_file)
+    scalp_mm = _xform_points(scalp_sform, scalp_voxels)
     mni2mri_mm = read_trans(sfns.mni_mri_t_file)["trans"]
-
-    # Subsample scalp surface for ICP efficiency
-    n_scalp = scalp_voxels.shape[1]
-    if n_scalp > 5000:
-        indices = np.random.choice(n_scalp, 5000, replace=False)
-        scalp_voxels = scalp_voxels[:, indices]
-    scalp_mm = _xform_points(outskin_sform, scalp_voxels)
 
     # -------------------------------
     # Extract headshape from FIF file
@@ -127,76 +134,32 @@ def scale_surfaces_to_headshape(
     if len(headshape_mm) == 0:
         raise ValueError(f"No headshape points found in {preproc_file}")
 
-    # Remove points below the ears (neck/body)
-    headshape_mm = headshape_mm[headshape_mm[:, 2] >= min(lpa_mm[2], rpa_mm[2])].T
-    print(f"Found {headshape_mm.shape[1]} headshape points")
-
-    # ---------------------------------
-    # Initial alignment using fiducials
-    # ---------------------------------
-    print("Computing initial alignment via fiducials")
-
-    mni_nasion = np.array([1.0, 85.0, -41.0])
-    mni_rpa = np.array([83.0, -20.0, -65.0])
-    mni_lpa = np.array([-83.0, -20.0, -65.0])
-
-    mri_nasion = _xform_points(mni2mri_mm, mni_nasion)
-    mri_rpa = _xform_points(mni2mri_mm, mni_rpa)
-    mri_lpa = _xform_points(mni2mri_mm, mni_lpa)
-
-    polhemus_fid = np.column_stack(
-        [
-            nasion_mm.reshape(-1, 1),
-            rpa_mm.reshape(-1, 1),
-            lpa_mm.reshape(-1, 1),
-        ]
+    headshape_mm = _drop_stray_headshape_points(
+        headshape_mm.T, nasion_mm, lpa_mm, rpa_mm
     )
-    mri_fid = np.column_stack(
-        [
-            mri_nasion.reshape(-1, 1),
-            mri_rpa.reshape(-1, 1),
-            mri_lpa.reshape(-1, 1),
-        ]
+    print(f"Found {headshape_mm.shape[1]} headshape points on the scalp")
+
+    # -------------------------
+    # Fit the size of each axis
+    # -------------------------
+    print("Fitting the scaling to the headshape")
+
+    # Nasion, RPA, LPA
+    mni_fid = np.array([[1, 85, -41], [83, -20, -65], [-83, -20, -65]], dtype=float)
+    mri_fid = _xform_points(mni2mri_mm, mni_fid.T)
+    head_fid = np.column_stack([nasion_mm, rpa_mm, lpa_mm])
+    sizes = _fit_scaling_to_headshape(
+        scalp_mm, mri_fid, headshape_mm, head_fid, n_init=n_init
     )
-    head2mri_xform, _ = _rigid_transform_3D(mri_fid, polhemus_fid)
-
-    # --------------
-    # ICP refinement
-    # --------------
-    print(f"Running ICP with {n_init} initializations")
-
-    headshape_mri_mm = _xform_points(head2mri_xform, headshape_mm)
-    xform_icp, _, _ = _rhino_icp(scalp_mm, headshape_mri_mm, n_init=n_init)
-    head2mri_refined = xform_icp @ head2mri_xform
-
-    # -----------------------------------------
-    # Compute affine from point correspondences
-    # -----------------------------------------
-    print("Computing affine transform from surface correspondences")
-    headshape_aligned = _xform_points(head2mri_refined, headshape_mm)
-
-    scalp_tree = KDTree(scalp_mm.T)
-    _, nn_indices = scalp_tree.query(headshape_aligned.T)
-    template_correspondences = scalp_mm[:, nn_indices]
-
-    n_pts = headshape_aligned.shape[1]
-    src = np.vstack([template_correspondences, np.ones(n_pts)])
-    dst = headshape_aligned
-
-    affine_warp, _, _, _ = np.linalg.lstsq(src.T, dst.T, rcond=None)
-    affine_warp = affine_warp.T
-    warp_xform = np.eye(4)
-    warp_xform[:3, :] = affine_warp
-
-    print(
-        f"  Scaling: x={warp_xform[0,0]:.3f} "
-        f"y={warp_xform[1,1]:.3f} z={warp_xform[2,2]:.3f}"
-    )
+    print(f"  Scaling: x={sizes[0]:.3f} y={sizes[1]:.3f} z={sizes[2]:.3f}")
+    warp_xform = np.diag([*sizes, 1.0])
 
     # ---------------
     # Save scaled MRI
     # ---------------
     print("Saving scaled MRI and surfaces")
+
+    _copy_nonlinear_registration(sfns, SurfaceFilenames(outdir))
 
     mri_img = nib.load(sfns.mri_file)
     mri_sform = mri_img.header.get_sform()
@@ -238,6 +201,90 @@ def scale_surfaces_to_headshape(
 
     print(f"Surfaces saved: {outdir}")
     return outdir
+
+
+def _fit_scaling_to_headshape(
+    scalp: np.ndarray,
+    mri_fiducials: np.ndarray,
+    headshape: np.ndarray,
+    head_fiducials: np.ndarray,
+    n_init: int = 1,
+    max_iterations: int = 200,
+) -> np.ndarray:
+    """Fit the size of each axis of the MRI to the headshape.
+
+    Fits a rotation, a translation and three sizes, starting from the fiducials
+    (with one overall size) and ICP. Each iteration pairs the headshape points
+    with the closest points on the scalp and refits.
+
+    Parameters
+    ----------
+    scalp : np.ndarray
+        (3, n_scalp) points on the scalp in MRI space in mm.
+    mri_fiducials : np.ndarray
+        (3, 3) fiducials in MRI space in mm, one per column.
+    headshape : np.ndarray
+        (3, n_points) headshape points in HEAD space in mm.
+    head_fiducials : np.ndarray
+        (3, 3) fiducials in HEAD space in mm, in the order of mri_fiducials.
+    n_init : int, optional
+        Number of initializations for the ICP.
+    max_iterations : int, optional
+        Maximum number of iterations.
+
+    Returns
+    -------
+    sizes : np.ndarray
+        (3,) scaling of the x, y and z axes of the MRI.
+    """
+    n_points = headshape.shape[1]
+    if n_points < MIN_HEADSHAPE_POINTS:
+        raise ValueError(
+            f"Only {n_points} headshape points on the scalp, which is too few to "
+            "scale the MRI to the headshape. Pass allow_mri_scaling='fiducials' "
+            "to rhino.coregister_head_and_mri to scale it to the fiducials."
+        )
+
+    # Starting point
+    target = np.hstack([headshape, head_fiducials])
+    rigid_xform, scaling_xform = _rigid_transform_3D(
+        head_fiducials, mri_fiducials, compute_scaling=True
+    )
+    mri2head = rigid_xform @ scaling_xform
+    xform_icp, _, _ = _rhino_icp(_xform_points(mri2head, scalp), target, n_init=n_init)
+    mri2head = np.linalg.inv(xform_icp) @ mri2head
+
+    center = scalp.mean(axis=1, keepdims=True)
+    size = np.cbrt(np.linalg.det(mri2head[:3, :3]))
+
+    # Rotation vector, translation and sizes
+    params = np.concatenate(
+        [
+            Rotation.from_matrix(mri2head[:3, :3] / size).as_rotvec(),
+            _xform_points(mri2head, center).ravel(),
+            np.full(3, size),
+        ]
+    )
+
+    def _transform(p: np.ndarray, points: np.ndarray) -> np.ndarray:
+        rotation_matrix = Rotation.from_rotvec(p[:3]).as_matrix()
+        return rotation_matrix @ ((points - center) * p[6:, None]) + p[3:6, None]
+
+    previous = np.inf
+    for _ in range(max_iterations):
+        _, nearest = KDTree(_transform(params, scalp).T).query(headshape.T)
+        source = np.hstack([scalp[:, nearest], mri_fiducials])
+        fit = least_squares(
+            lambda p: (_transform(p, source) - target).ravel(), params, x_scale="jac"
+        )
+        params = fit.x
+        error = np.sqrt(2 * fit.cost / target.shape[1])
+        if previous - error < 1e-4:
+            break
+        previous = error
+
+    print(f"  RMS distance to the headshape points and fiducials: {error:.1f} mm")
+    return params[6:]
 
 
 def align_smri_to_mni(
@@ -388,6 +435,10 @@ def extract_surfaces(
 
     os.makedirs(outdir, exist_ok=True)
     surfaces = SurfaceFilenames(outdir)
+
+    # Make sure the space of a previous scaled MRI is not used
+    if os.path.exists(surfaces.mri_unscaled_file):
+        os.remove(surfaces.mri_unscaled_file)
 
     # Check mri_file
     mri_ext = "".join(Path(mri_file).suffixes)
@@ -1239,6 +1290,27 @@ def remove_stray_headshape_points(
         )
         return
 
+    hs = _drop_stray_headshape_points(hs, nas, lpa, rpa, nose, neck, far)
+
+    # Overwrite headshape file
+    print(f"Overwriting: {coreg.head_headshape_file}")
+    np.savetxt(coreg.head_headshape_file, hs)
+
+
+def _drop_stray_headshape_points(
+    headshape: np.ndarray,
+    nasion: np.ndarray,
+    lpa: np.ndarray,
+    rpa: np.ndarray,
+    nose: bool = True,
+    neck: bool = True,
+    far: bool = True,
+) -> np.ndarray:
+    """Drop headshape points on the nose and neck, and far from the head.
+
+    See :code:`remove_stray_headshape_points` for the options. The points,
+    (3, n_points), and the fiducials must be in the same space in mm.
+    """
     # Build a fiducial-derived coordinate system so the filtering logic
     # is independent of the original axis convention.
     #
@@ -1250,7 +1322,7 @@ def remove_stray_headshape_points(
     ax_lr = rpa - lpa
     ax_lr = ax_lr / np.linalg.norm(ax_lr)
 
-    nas_vec = nas - origin
+    nas_vec = nasion - origin
     ax_ant = nas_vec - np.dot(nas_vec, ax_lr) * ax_lr
     ax_ant = ax_ant / np.linalg.norm(ax_ant)
 
@@ -1267,8 +1339,8 @@ def remove_stray_headshape_points(
             ]
         )
 
-    hs_proj = _project(hs)
-    nas_proj = _project(nas[:, np.newaxis]).ravel()
+    hs_proj = _project(headshape)
+    nas_proj = _project(nasion[:, np.newaxis]).ravel()
     lpa_proj = _project(lpa[:, np.newaxis]).ravel()
     rpa_proj = _project(rpa[:, np.newaxis]).ravel()
 
@@ -1279,13 +1351,13 @@ def remove_stray_headshape_points(
             hs_proj[1] > max(lpa_proj[1], rpa_proj[1]),
             hs_proj[2] < nas_proj[2],
         )
-        hs = hs[:, ~remove]
+        headshape = headshape[:, ~remove]
         hs_proj = hs_proj[:, ~remove]
 
     if neck:
         # Remove headshape points on the neck
         remove = hs_proj[2] < min(lpa_proj[2], rpa_proj[2]) - 4
-        hs = hs[:, ~remove]
+        headshape = headshape[:, ~remove]
         hs_proj = hs_proj[:, ~remove]
 
     if far:
@@ -1297,11 +1369,8 @@ def remove_stray_headshape_points(
                 hs_proj[1] > nas_proj[1] + 5,
             ),
         )
-        hs = hs[:, ~remove]
-
-    # Overwrite headshape file
-    print(f"Overwriting: {coreg.head_headshape_file}")
-    np.savetxt(coreg.head_headshape_file, hs)
+        headshape = headshape[:, ~remove]
+    return headshape
 
 
 def save_coregistration_files(session: Session) -> None:
@@ -1393,7 +1462,7 @@ def coregister_head_and_mri(
     session: Session,
     use_headshape: bool = True,
     use_nose: bool = True,
-    allow_mri_scaling: bool = False,
+    allow_mri_scaling: bool | str = False,
     mni_fiducials: dict[str, np.ndarray] | None = None,
     n_init: int = 1,
     plot: bool = True,
@@ -1424,13 +1493,8 @@ def coregister_head_and_mri(
        fiducials in native MRI space. Use these to estimate the affine xform
        from native MRI space to HEAD space.
 
-       We can also optionally learn the best scaling to add to this affine
-       xform, such that the MRI-derived fiducials are scaled in size to better
-       match the polhemus-derived fiducials. This assumes that we trust the size
-       (e.g. in mm) of the polhemus-derived fiducials, but not the size of
-       MRI-derived fiducials. E.g. this might be the case if we do not trust
-       the size (e.g. in mm) of the MRI, or if we are using a template MRI
-       that would has not come from this subject.
+       We can also optionally learn a scaling of the MRI, for a template MRI
+       that has not come from this subject, see ``allow_mri_scaling``.
     3. If a scaling is learnt in step 2, we apply it to MRI, and to anything
        derived from MRI.
     4. Transform MRI-derived headshape points into HEAD space.
@@ -1448,15 +1512,18 @@ def coregister_head_and_mri(
     use_nose : bool, optional
         Determines whether nose is used to aid coregistration,
         only relevant if use_headshape=True.
-    allow_mri_scaling : bool, optional
-        Indicates if we are to allow scaling of the MRI, such that the
-        MRI-derived fiducials are scaled in size to better match the
-        polhemus-derived fiducials. This assumes that we trust the size
-        (e.g. in mm) of the polhemus-derived fiducials, but not the size
-        of the MRI-derived fiducials.
-        E.g. this might be the case if we do not trust the size (e.g. in mm)
-        of the MRI, or if we are using a template MRI that has not come from
-        this subject.
+    allow_mri_scaling : bool or str, optional
+        Should we scale the MRI to the subject's head? Only for a template MRI
+        that has not come from this subject. Options are:
+
+        - ``False`` (default): no scaling.
+        - ``"headshape"``: scale the width, length and height to fit the
+          headshape points and fiducials. The points should cover the whole
+          scalp.
+        - ``"fiducials"``: one overall scaling that fits the fiducials. Use
+          this if there are few headshape points.
+        - ``True``: ``"headshape"``, or ``"fiducials"`` (with a warning) if
+          there are fewer than 10 headshape points or ``use_headshape=False``.
     mni_fiducials : list, optional
         Fiducials for the MRI in MNI space. Must be [nasion, rpa, lpa],
         where nasion, rpa, lpa are 3D coordinates.
@@ -1490,6 +1557,22 @@ def coregister_head_and_mri(
 
     if not use_headshape:
         use_nose = False
+
+    if allow_mri_scaling not in (False, True, "headshape", "fiducials"):
+        raise ValueError(
+            "allow_mri_scaling must be False, True, 'headshape' or 'fiducials', "
+            f"not {allow_mri_scaling!r}."
+        )
+    if allow_mri_scaling == "headshape" and not use_headshape:
+        raise ValueError(
+            "allow_mri_scaling='headshape' needs use_headshape=True. "
+            "Pass allow_mri_scaling='fiducials' to scale without the headshape."
+        )
+    if allow_mri_scaling and os.path.exists(sfns.mri_unscaled_file):
+        raise ValueError(
+            f"The surfaces in {sfns.root} have already been scaled with "
+            "rhino.scale_surfaces_to_headshape. Pass allow_mri_scaling=False."
+        )
 
     if use_nose and not os.path.exists(sfns.bet_outskin_plus_nose_mesh_file):
         raise FileNotFoundError(
@@ -1589,14 +1672,51 @@ def coregister_head_and_mri(
         axis=1,
     )
 
+    if allow_mri_scaling is True:
+        n_points = polhemus_headshape_head.shape[1] if use_headshape else 0
+        if n_points >= MIN_HEADSHAPE_POINTS:
+            allow_mri_scaling = "headshape"
+        else:
+            allow_mri_scaling = "fiducials"
+            warnings.warn(
+                f"{n_points} headshape points used, scaling the MRI to the "
+                "fiducials instead of the headshape."
+            )
+
     # Estimate the affine xform from native MRI space to polhemus (head)
     # space. Optionally includes a scaling of the MRI, captured by
     # xform_native2scalednative
-    xform_scalednative2head, xform_native2scalednative = _rigid_transform_3D(
-        polhemus_fid_head,
-        mri_fid_native,
-        compute_scaling=allow_mri_scaling,
-    )
+    if allow_mri_scaling == "headshape":
+        print("Scaling the MRI to the headshape")
+        scalp_file = (
+            sfns.bet_outskin_plus_nose_mesh_file
+            if use_nose
+            else sfns.bet_outskin_mesh_file
+        )
+        scalp_native = _xform_points(
+            _get_sform(scalp_file)["trans"], _niimask2indexpointcloud(scalp_file)
+        )
+        sizes = _fit_scaling_to_headshape(
+            scalp_native,
+            mri_fid_native,
+            polhemus_headshape_head,
+            polhemus_fid_head,
+            n_init=n_init,
+        )
+        xform_native2scalednative = np.diag([*sizes, 1.0])
+        xform_scalednative2head, _ = _rigid_transform_3D(
+            polhemus_fid_head,
+            _xform_points(xform_native2scalednative, mri_fid_native),
+        )
+    else:
+        xform_scalednative2head, xform_native2scalednative = _rigid_transform_3D(
+            polhemus_fid_head,
+            mri_fid_native,
+            compute_scaling=allow_mri_scaling == "fiducials",
+        )
+    if allow_mri_scaling:
+        sizes = np.diag(xform_native2scalednative)
+        print(f"  Scaling: x={sizes[0]:.3f} y={sizes[1]:.3f} z={sizes[2]:.3f}")
 
     # ----------------------------------------------------------------------
     # 3) Apply scaling from xform_native2scalednative to MRI, and to stuff
@@ -2777,6 +2897,40 @@ def _nonlinear_registration(surfaces: SurfaceFilenames) -> None:
     )
 
 
+def _copy_nonlinear_registration(
+    surfaces: SurfaceFilenames, scaled_surfaces: SurfaceFilenames
+) -> None:
+    """Copy the nonlinear registration to the directory of a scaled MRI.
+
+    The warp is defined in the space of the unscaled MRI, so an empty image
+    with its grid and sform is always saved, which also marks the surfaces as
+    scaled. If there is no nonlinear registration, a previous one is removed.
+
+    Parameters
+    ----------
+    surfaces : SurfaceFilenames
+        Surface extraction file paths. These can be of a scaled MRI.
+    scaled_surfaces : SurfaceFilenames
+        File paths for the scaled MRI and surfaces.
+    """
+    unscaled_file = surfaces.mri_unscaled_file
+    if not os.path.exists(unscaled_file):
+        unscaled_file = surfaces.mri_file
+    img = nib.load(unscaled_file)
+    header = img.header.copy()
+    header.set_data_dtype(np.uint8)
+    empty_img = nib.Nifti1Image(np.zeros(img.shape, np.uint8), img.affine, header)
+    nib.save(empty_img, scaled_surfaces.mri_unscaled_file)
+
+    warp_file = surfaces.mri2mni_warp_file
+    scaled_warp_file = scaled_surfaces.mri2mni_warp_file
+    if not os.path.exists(warp_file):
+        if os.path.exists(scaled_warp_file):
+            os.remove(scaled_warp_file)
+    elif Path(warp_file).resolve() != Path(scaled_warp_file).resolve():
+        shutil.copyfile(warp_file, scaled_warp_file)
+
+
 # Below this overlap of the registered brain with the MNI brain mask, the
 # registration is reported as poor
 MNI_REGISTRATION_MIN_DICE = 0.85
@@ -2944,11 +3098,12 @@ def _plot_mni_registration(
 
 
 def _mni_to_mri(surfaces: SurfaceFilenames, coords_mni: np.ndarray) -> np.ndarray:
-    """Transform points from MNI space to (unscaled) MRI space.
+    """Transform points from MNI space to the space of surfaces.mri_file.
 
     Uses the nonlinear registration (FNIRT warp) if extract_surfaces was
     called with nonlinear_registration=True, otherwise the FLIRT affine
-    registration.
+    registration. If the MRI was scaled with scale_surfaces_to_headshape, the
+    scaling is applied after the warp.
 
     Parameters
     ----------
@@ -2966,6 +3121,10 @@ def _mni_to_mri(surfaces: SurfaceFilenames, coords_mni: np.ndarray) -> np.ndarra
         mni_mri_t = read_trans(surfaces.mni_mri_t_file)["trans"]
         return _xform_points(mni_mri_t, coords_mni.T).T
 
+    # The warp is defined in the space of the MRI before any scaling
+    is_scaled = os.path.exists(surfaces.mri_unscaled_file)
+    img_file = surfaces.mri_unscaled_file if is_scaled else surfaces.mri_file
+
     # std2imgcoord stops reading at a coordinate that repeats the one before
     # it, so each coordinate is passed once
     lines = [" ".join(f"{c:.6f}" for c in xyz) for xyz in coords_mni]
@@ -2976,7 +3135,7 @@ def _mni_to_mri(surfaces: SurfaceFilenames, coords_mni: np.ndarray) -> np.ndarra
     result = subprocess.run(
         [
             f"{surfaces.fsl_dir}/bin/std2imgcoord",
-            *["-img", surfaces.mri_file, "-std", surfaces.std_head_2mm_file],
+            *["-img", img_file, "-std", surfaces.std_head_2mm_file],
             *["-warp", surfaces.mri2mni_warp_file, "-mm", "-"],
         ],
         input="\n".join(unique_lines),
@@ -2988,7 +3147,15 @@ def _mni_to_mri(surfaces: SurfaceFilenames, coords_mni: np.ndarray) -> np.ndarra
     )
     if result.returncode != 0 or coords_mri.shape != (len(unique_lines), 3):
         raise RuntimeError(f"std2imgcoord failed:\n{result.stderr}")
-    return coords_mri[inverse]
+    coords_mri = coords_mri[inverse]
+
+    if is_scaled:
+        # The scaled and unscaled MRI have the same voxel grid
+        unscaled_sform = _get_sform(surfaces.mri_unscaled_file)["trans"]
+        scaled_sform = _get_sform(surfaces.mri_file)["trans"]
+        scaling_xform = scaled_sform @ np.linalg.inv(unscaled_sform)
+        coords_mri = _xform_points(scaling_xform, coords_mri.T).T
+    return coords_mri
 
 
 def _mni_to_scaledmri(session: Session, coords_mni: np.ndarray) -> np.ndarray:

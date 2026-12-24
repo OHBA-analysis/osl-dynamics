@@ -18,7 +18,7 @@ sessions = [
 ]
 
 use_nose = False
-allow_mri_scaling = False  # set True if using MNI152 standard brain
+allow_mri_scaling = False  # set "headshape" if using MNI152 standard brain
 use_mni152 = False  # set True to use standard brain instead of subject MRI
 # ----------------------------------------------------------------------------
 
