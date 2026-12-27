@@ -1807,36 +1807,38 @@ class Data:
         print(f"Total number of sequences: {n_sequences}")
         print(f"Total number of batches/parameter updates: {n_batches}")
 
+    # Attributes that are not saved in or loaded from preparation.pkl
+    _not_preparation_settings = [
+        "_identifier",
+        "_finalizer",
+        "data_field",
+        "picks",
+        "reject_by_annotation",
+        "original_sampling_frequency",
+        "sampling_frequency",
+        "parcellation_file",
+        "time_axis_first",
+        "load_memmaps",
+        "n_jobs",
+        "prepared_data_filenames",
+        "inputs",
+        "store_dir",
+        "raw_data_arrays",
+        "raw_data_filenames",
+        "n_raw_data_channels",
+        "arrays",
+        "keep",
+        "session_labels",
+        "extra_channels",
+    ]
+
     def _preparation_settings(self) -> Dict:
         """Settings and parameters from preparing the data."""
-        attributes = list(self.__dict__.keys())
-        dont_keep = [
-            "_identifier",
-            "_finalizer",
-            "data_field",
-            "picks",
-            "reject_by_annotation",
-            "original_sampling_frequency",
-            "sampling_frequency",
-            "parcellation_file",
-            "time_axis_first",
-            "load_memmaps",
-            "n_jobs",
-            "prepared_data_filenames",
-            "inputs",
-            "store_dir",
-            "raw_data_arrays",
-            "raw_data_filenames",
-            "n_raw_data_channels",
-            "arrays",
-            "keep",
-            "session_labels",
-            "extra_channels",
-        ]
-        for item in dont_keep:
-            if item in attributes:
-                attributes.remove(item)
-        return {a: getattr(self, a) for a in attributes}
+        return {
+            name: value
+            for name, value in self.__dict__.items()
+            if name not in self._not_preparation_settings
+        }
 
     def save_preparation(self, output_dir: str = ".") -> None:
         """Save a pickle file containing preparation settings.
@@ -1854,6 +1856,9 @@ class Data:
     def load_preparation(self, inputs: str) -> None:
         """Loads a pickle file containing preparation settings.
 
+        Only built-in Python types and numpy arrays, scalars and dtypes can be
+        loaded. Any other object raises a :code:`pickle.UnpicklingError`.
+
         Parameters
         ----------
         inputs : str
@@ -1863,9 +1868,11 @@ class Data:
         if os.path.isdir(inputs):
             for file in rw.list_dir(inputs):
                 if "preparation.pkl" in file:
-                    preparation = pickle.load(open(f"{inputs}/preparation.pkl", "rb"))
+                    with open(f"{inputs}/preparation.pkl", "rb") as f:
+                        preparation = misc.NumpyUnpickler(f).load()
                     for attr, value in preparation.items():
-                        setattr(self, attr, value)
+                        if attr not in self._not_preparation_settings:
+                            setattr(self, attr, value)
                     break
 
     def save(

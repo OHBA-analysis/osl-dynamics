@@ -4,7 +4,6 @@ import os
 import inspect
 import logging
 import pickle
-import sys
 from copy import copy
 from pathlib import Path
 from shutil import rmtree
@@ -390,46 +389,157 @@ class MockArray:
         return np.load(filename, mmap_mode="r+")
 
 
-class NumpyLoader(yaml.UnsafeLoader):
-    def find_python_name(self, name, mark, unsafe=False):
-        if not name:
-            raise ConstructorError(
-                "while constructing a Python object",
-                mark,
-                "expected non-empty name appended to the tag",
-                mark,
-            )
-        if "." in name:
-            module_name, object_name = name.rsplit(".", 1)
-        else:
-            module_name = "builtins"
-            object_name = name
-        if "numpy" in module_name:
+class NumpyLoader(yaml.SafeLoader):
+    """YAML loader for the values saved in the config of a model.
+
+    Loads standard YAML and the Python objects a config can contain: tuples,
+    numpy arrays, scalars and data types, TensorFlow tensors,
+    :class:`~osl_dynamics.data.SessionLabels` and the regularizers in
+    :mod:`osl_dynamics.inference.regularizers`. Any other Python object raises
+    a :code:`ConstructorError`. Names in the file are never imported or called.
+    """
+
+    def _arguments(self, node: yaml.Node) -> Tuple[list, Any]:
+        """Arguments and state of a :code:`python/object/apply` node."""
+        if isinstance(node, yaml.SequenceNode):
+            return self.construct_sequence(node, deep=True), None
+        value = self.construct_mapping(node, deep=True)
+        return value.get("args", []), value.get("state")
+
+    def _dtype(self, node: yaml.Node) -> np.dtype:
+        args, state = self._arguments(node)
+        dtype = np.dtype(str(args[0]))
+        if dtype.kind not in "biufcSU":
+            raise ValueError(f"data type {args[0]!r} is not supported")
+        if state is not None and state[1] in ("<", ">"):
+            dtype = dtype.newbyteorder(state[1])
+        return dtype
+
+    def _array(self, node: yaml.Node) -> np.ndarray:
+        _, (_, shape, dtype, fortran_order, data) = self._arguments(node)
+        order = "F" if fortran_order else "C"
+        return np.ndarray(shape, _check_dtype(dtype), data, order=order).copy("K")
+
+    def _scalar(self, node: yaml.Node) -> np.generic:
+        (dtype, data), _ = self._arguments(node)
+        return np.frombuffer(data, _check_dtype(dtype), count=1)[0]
+
+    def _tensor(self, node: yaml.Node) -> Any:
+        import tensorflow as tf
+
+        args, _ = self._arguments(node)
+        return tf.constant(args[0])
+
+    def _session_labels(self, node: yaml.Node) -> Any:
+        from osl_dynamics.data import SessionLabels
+
+        value = self.construct_mapping(node, deep=True)
+        return SessionLabels(value["name"], value["values"], value["label_type"])
+
+    def _regularizer(self, node: yaml.Node) -> Any:
+        from osl_dynamics.inference import regularizers
+
+        # Only the tags registered below reach this method
+        cls = getattr(regularizers, node.tag.rsplit(".", 1)[1])
+        regularizer = cls.__new__(cls)
+        regularizer.__dict__.update(self.construct_mapping(node, deep=True))
+        return regularizer
+
+
+def _check_dtype(dtype: Any) -> np.dtype:
+    if not isinstance(dtype, np.dtype):
+        raise ValueError("expected a numpy data type")
+    return dtype
+
+
+def _add_numpy_loader_constructors() -> None:
+    """Register the Python objects that :class:`NumpyLoader` can load."""
+
+    def add(name: str, construct: Callable) -> None:
+        def constructor(loader, node):
             try:
-                __import__(module_name)
-            except ImportError as exc:
+                return construct(loader, node)
+            except (TypeError, ValueError, KeyError, IndexError, AttributeError) as exc:
                 raise ConstructorError(
-                    "while constructing a Python object",
-                    mark,
-                    "cannot find module %r (%s)" % (module_name, exc),
-                    mark,
-                )
-        if module_name not in sys.modules:
-            raise ConstructorError(
-                "while constructing a Python object",
-                mark,
-                "module %r is not imported" % module_name,
-                mark,
-            )
-        module = sys.modules[module_name]
-        if not hasattr(module, object_name):
-            raise ConstructorError(
-                "while constructing a Python object",
-                mark,
-                "cannot find %r in the module %r" % (object_name, module.__name__),
-                mark,
-            )
-        return getattr(module, object_name)
+                    f"while constructing {name}", node.start_mark, str(exc)
+                ) from exc
+
+        NumpyLoader.add_constructor(f"tag:yaml.org,2002:python/{name}", constructor)
+
+    add("tuple", lambda loader, node: tuple(loader.construct_sequence(node, deep=True)))
+    for name in ["ndarray", "memmap"]:
+        add(f"name:numpy.{name}", lambda loader, node: np.ndarray)
+    add("object/apply:numpy.dtype", NumpyLoader._dtype)
+    for module in ["numpy.core.multiarray", "numpy._core.multiarray"]:
+        add(f"object/apply:{module}._reconstruct", NumpyLoader._array)
+        add(f"object/apply:{module}.scalar", NumpyLoader._scalar)
+    add(
+        "object/apply:tensorflow.python.framework.ops.convert_to_tensor",
+        NumpyLoader._tensor,
+    )
+    add("object:osl_dynamics.data.base.SessionLabels", NumpyLoader._session_labels)
+    for name in [
+        "InverseWishart",
+        "LogNormal",
+        "MarginalInverseWishart",
+        "MultivariateNormal",
+    ]:
+        add(
+            f"object:osl_dynamics.inference.regularizers.{name}",
+            NumpyLoader._regularizer,
+        )
+
+
+_add_numpy_loader_constructors()
+
+
+class NumpyUnpickler(pickle.Unpickler):
+    """Unpickler for built-in Python types and numpy arrays, scalars and dtypes.
+
+    Any other object raises a :code:`pickle.UnpicklingError`, without importing
+    or calling anything named in the file.
+    """
+
+    def find_class(self, module: str, name: str) -> Any:
+        # numpy._core was called numpy.core before numpy 2
+        key = f"{module.replace('numpy.core', 'numpy._core')}.{name}"
+        allowed = {
+            "builtins.complex": complex,
+            "builtins.frozenset": frozenset,
+            "builtins.set": set,
+            "builtins.slice": slice,
+            "numpy.ndarray": np.ndarray,
+            "numpy.dtype": np.dtype,
+            "numpy._core.multiarray._reconstruct": _unpickle_array,
+            "numpy._core.multiarray.scalar": _unpickle_scalar,
+            "numpy._core.numeric._frombuffer": _unpickle_buffer,
+        }
+        if key not in allowed:
+            raise pickle.UnpicklingError(f"loading {module}.{name} is not allowed")
+        return allowed[key]
+
+
+def _unpickle_array(subtype: type, shape: tuple, dtype: Any) -> np.ndarray:
+    return np.ndarray(shape, dtype)
+
+
+def _unpickle_scalar(dtype: np.dtype, data: bytes) -> np.generic:
+    if dtype.hasobject:
+        raise pickle.UnpicklingError("loading object scalars is not allowed")
+    return np.ndarray((), dtype, data)[()]
+
+
+def _unpickle_buffer(
+    data: bytes,
+    dtype: np.dtype,
+    shape: tuple,
+    order: str,
+    axis_order: Optional[tuple] = None,
+) -> np.ndarray:
+    array = np.frombuffer(data, dtype)
+    if order == "K" and axis_order is not None:
+        return array.reshape(shape).transpose(axis_order)
+    return array.reshape(shape, order=order)
 
 
 def save(filename: str, array: Union[np.ndarray, list]) -> None:
