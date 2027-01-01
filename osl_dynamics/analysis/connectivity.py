@@ -893,7 +893,7 @@ def save(
         )
 
         # Plot maps
-        plotting.plot_connectome(
+        display = plotting.plot_connectome(
             conn_map[i],
             parcellation.roi_centers(),
             edge_threshold=f"{threshold[i] * 100}%",
@@ -901,6 +901,11 @@ def save(
             axes=axes[i],
             **kwargs,
         )
+
+        # Close saved figures so they are not also shown in Jupyter notebooks
+        # (display is None in versions of nilearn that close the figure)
+        if output_file is not None and axes[i] is None and display is not None:
+            display.close()
         output_files.append(output_file)
 
     if combined:
